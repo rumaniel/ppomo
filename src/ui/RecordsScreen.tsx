@@ -86,6 +86,9 @@ export function RecordsScreen({ controller, state }: ScreenProps) {
             끊김 파일 받기
           </button>
         </div>
+        <button class="quiet" onClick={controller.toggleCharacter}>
+          {state.settings.characterOn ? '캐릭터 숨기기' : '캐릭터 보이기'}
+        </button>
       </section>
     </main>
   );

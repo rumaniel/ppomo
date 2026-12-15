@@ -8,7 +8,7 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: 'prompt',
-      workbox: { globPatterns: ['**/*.{js,css,html,png}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,webp}'] },
       manifest: {
         name: '뽀모도로 타이머',
         short_name: '뽀모도로',

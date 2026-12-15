@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { MIN } from '../domain/types';
+import { Character } from './Character';
 import { TASK_LABEL, clock } from './labels';
 import type { ScreenProps } from './parts';
 
@@ -7,16 +8,20 @@ export function RunScreen({ controller, state }: ScreenProps) {
   const [asking, setAsking] = useState(false);
   const { session, events } = state.block!;
   const { remainingMs, paused } = state.timer!;
-  const interruptions = events.filter((e) => e.type === 'DRIFT' || e.type === 'DISTRACT').length;
+  const interruptions = events.flatMap((e) => (e.type === 'DRIFT' || e.type === 'DISTRACT' ? [e.type] : []));
+  const { characterOn } = state.settings;
 
   return (
     <main class="run">
-      <div class="top">
+      <div class={characterOn ? 'top shared' : 'top'}>
         <div class="readout">
           <div class="clock">{clock(remainingMs)}</div>
-          <div class="status">{`${TASK_LABEL[session.taskType]} · 끊김 ${interruptions}`}</div>
+          <div class="status">{`${TASK_LABEL[session.taskType]} · 끊김 ${interruptions.length}`}</div>
           {!state.awake && <div class="warning">화면이 꺼질 수 있어요</div>}
         </div>
+        {characterOn && (
+          <Character mode="run" taps={{ count: interruptions.length, last: interruptions.at(-1) ?? null }} />
+        )}
       </div>
       <div class="line">
         <div data-testid="time-line" style={{ width: `${(remainingMs / (session.plannedMin * MIN)) * 100}%` }} />

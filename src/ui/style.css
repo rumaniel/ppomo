@@ -131,12 +131,67 @@ button.quiet {
   min-height: 48px;
 }
 
+/* Character. Its feet touch the bottom edge of the picture. */
+
+.character {
+  flex: none;
+  background-repeat: no-repeat;
+}
+
+.character.idle {
+  width: min(24vw, 18vh);
+  filter: brightness(0.92);
+}
+
+.character.run {
+  align-self: flex-end;
+  width: min(38vw, 36vh);
+  filter: brightness(0.68);
+}
+
+.character.break {
+  width: min(46vw, 34vh);
+  margin-top: 16px;
+  filter: brightness(0.6);
+  transform-origin: 50% 100%;
+  animation: sway 3.2s ease-in-out infinite;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character.break {
+    animation: none;
+  }
+}
+
 /* Start */
+
+.heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  /* The character sits on the buttons below. */
+  margin-bottom: calc(-1 * var(--gap));
+}
+
+.heading .label {
+  padding-bottom: var(--gap);
+}
 
 .start {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 12px;
   max-width: 620px;
   margin: 0 auto;
@@ -260,6 +315,19 @@ button.quiet {
 
 .readout {
   text-align: center;
+}
+
+.top.shared {
+  justify-content: space-between;
+  padding: 0 4vw;
+}
+
+.shared .readout {
+  text-align: left;
+}
+
+.shared .clock {
+  font-size: min(19vw, 25vh);
 }
 
 .clock {
@@ -395,7 +463,14 @@ button.quiet {
 .break button {
   flex: none;
   min-width: 160px;
-  margin-top: 40px;
+  margin-top: 24px;
+}
+
+.ledge {
+  flex: none;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
 }
 
 /* Records */

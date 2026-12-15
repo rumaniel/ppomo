@@ -52,6 +52,7 @@ export interface Controller {
   openRecords(): void;
   closeRecords(): void;
   deleteBlock(id: string): void;
+  toggleCharacter(): void;
   exportBoth(): Promise<ShareResult>;
   /** Counts as an export once both files have been taken since the records were opened. */
   download(kind: CsvKind): void;
@@ -448,6 +449,8 @@ export function createController(openStore: () => Promise<Store>, device: Device
         set({ blocks: await store.finishedBlocks() });
       });
     },
+
+    toggleCharacter: () => change({ characterOn: !state.settings.characterOn }),
 
     async exportBoth() {
       const result = await device.share([csvFile('sessions'), csvFile('events')]);

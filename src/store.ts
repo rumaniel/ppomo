@@ -8,6 +8,7 @@ export interface Settings {
   /** When the user last chose to keep the length. */
   keptAt: Record<TaskType, number | null>;
   lastExportAt: number | null;
+  characterOn: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plannedMin: { READ: 10, WRITE: 25, CALC: 25, ENGLISH: 25, CAMERA: 25, CODE: 25 },
   keptAt: { READ: null, WRITE: null, CALC: null, ENGLISH: null, CAMERA: null, CODE: null },
   lastExportAt: null,
+  characterOn: true,
 };
 
 export class BlockInProgressError extends Error {}

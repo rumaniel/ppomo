@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { needsBackup } from '../controller';
 import { suggest } from '../domain/suggest';
 import type { Energy } from '../domain/types';
+import { Character } from './Character';
 import { PLACE_LABEL, TASK_LABEL } from './labels';
 import { Choices, EnergyPicker, type ScreenProps } from './parts';
 
@@ -35,12 +36,15 @@ function Goal({ controller, state }: ScreenProps) {
 
 export function StartScreen({ controller, state }: ScreenProps) {
   const [energy, setEnergy] = useState<Energy | null>(null);
-  const { lastTask, lastPlace, plannedMin } = state.settings;
+  const { lastTask, lastPlace, plannedMin, characterOn } = state.settings;
 
   return (
     <main class="start">
       <section class="what">
-        <span class="label">무엇을 할까요?</span>
+        <div class="heading">
+          <span class="label">무엇을 할까요?</span>
+          {characterOn && <Character mode="idle" />}
+        </div>
         <Choices labels={TASK_LABEL} value={lastTask} onChange={controller.setTask} />
         <span class="label">장소</span>
         <Choices labels={PLACE_LABEL} value={lastPlace} onChange={controller.setPlace} />

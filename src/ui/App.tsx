@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Controller } from '../controller';
 import { BreakScreen } from './BreakScreen';
+import { ElsewhereScreen } from './ElsewhereScreen';
 import { EndScreen } from './EndScreen';
 import type { ScreenProps } from './parts';
 import { RecordsScreen } from './RecordsScreen';
@@ -10,6 +11,8 @@ import { StartScreen } from './StartScreen';
 
 function Current(props: ScreenProps) {
   switch (props.state.screen) {
+    case 'elsewhere':
+      return <ElsewhereScreen {...props} />;
     case 'start':
       return <StartScreen {...props} />;
     case 'resume':

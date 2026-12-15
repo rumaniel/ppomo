@@ -14,6 +14,8 @@ export interface Device {
   share(files: File[]): Promise<ShareResult>;
   download(file: File): void;
   requestPersist(): void;
+  /** Makes this the only live window until another one claims it. */
+  claim(onLost: () => void): void;
 }
 
 export function browserDevice(): Device {
@@ -101,6 +103,11 @@ export function browserDevice(): Device {
 
     requestPersist() {
       navigator.storage?.persist?.().catch(() => {});
+    },
+
+    claim(onLost) {
+      // Held until this window closes or another one steals it.
+      navigator.locks?.request('ppomo', { steal: true }, () => new Promise(() => {})).catch(onLost);
     },
   };
 }

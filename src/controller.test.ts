@@ -480,20 +480,22 @@ test('undo takes back the last tap, in storage too', async () => {
 
 test('a tap taken back can be pressed again at once', async () => {
   await c.start(3);
+  d.set(m(1));
   c.interrupt('DRIFT');
   c.undo();
-  d.set(T0 + 500);
+  d.set(m(1) + 500);
   c.interrupt('DRIFT');
-  expect(events()).toEqual([['DRIFT', T0 + 500]]);
+  expect(events()).toEqual([['DRIFT', m(1) + 500]]);
 });
 
 test('undo is offered for five seconds', async () => {
   await c.start(3);
+  d.set(m(1));
   c.interrupt('DRIFT');
-  d.set(T0 + 4999);
+  d.set(m(1) + 4999);
   c.tick();
   expect(c.state().undo).not.toBeNull();
-  d.set(T0 + 5000);
+  d.set(m(1) + 5000);
   c.tick();
   expect(c.state().undo).toBeNull();
   c.undo();
@@ -508,4 +510,94 @@ test('nothing can be taken back after the end', async () => {
   c.undo();
   expect(c.state()).toMatchObject({ screen: 'end', undo: null });
   expect(types()).toEqual(['DRIFT']);
+});
+
+test('the second half of a double tap is not an interruption', async () => {
+  await c.start(3);
+  d.set(T0 + 499);
+  c.interrupt('DISTRACT');
+  expect(types()).toEqual([]);
+  d.set(T0 + 500);
+  c.interrupt('DISTRACT');
+  expect(types()).toEqual(['DISTRACT']);
+
+  const again = await reopen(4);
+  again.resume();
+  d.set(m(4) + 499);
+  again.interrupt('DRIFT');
+  expect(types(again)).toEqual(['DISTRACT', 'RETURN']);
+});
+
+/** A second window on the same phone. */
+async function openWindow(minute: number) {
+  const device = fakeDevice(m(minute));
+  const window = createController(() => openStore(name), device);
+  await window.init();
+  return { device, window };
+}
+
+test('a window that was left behind does not touch the block', async () => {
+  await c.start(3);
+  d.set(m(1));
+  d.setVisible(false);
+  await c.idle();
+  const front = await openWindow(1);
+  d.takeOver();
+  front.window.resume();
+  front.device.set(m(2));
+  front.window.pause();
+  await front.window.idle();
+
+  d.set(m(11));
+  c.tick();
+  await c.idle();
+  const stored = (await (await openStore(name)).openBlock())!;
+  expect(stored.session.status).toBe('RUNNING');
+  front.device.set(m(12));
+  front.window.unpause();
+  await front.window.idle();
+  expect(types(front.window)).toEqual(['LEAVE', 'RETURN', 'PAUSE', 'RESUME']);
+});
+
+test('coming back to a window that was left behind loads what happened', async () => {
+  await c.start(3);
+  d.set(m(1));
+  d.setVisible(false);
+  await c.idle();
+  const front = await openWindow(1);
+  d.takeOver();
+  front.window.resume();
+  front.device.set(m(2));
+  front.window.pause();
+  front.device.setVisible(false);
+  await front.window.idle();
+
+  d.set(m(30));
+  d.setVisible(true);
+  await c.idle();
+  expect(c.state()).toMatchObject({ screen: 'resume', timer: { paused: true, remainingMs: 8 * 60_000 } });
+  expect(types()).toEqual(['LEAVE', 'RETURN', 'PAUSE', 'LEAVE', 'RETURN']);
+});
+
+test('a visible window that loses its place says so and can take it back', async () => {
+  await c.start(3);
+  d.set(m(1));
+  d.takeOver();
+  expect(c.state()).toMatchObject({ screen: 'elsewhere', block: null, timer: null });
+  expect(d.awakeOn).toBe(false);
+  d.set(m(2));
+  await c.init();
+  expect(c.state().screen).toBe('resume');
+  expect(d.awakeOn).toBe(true);
+});
+
+test('settings changed in another window are loaded on return', async () => {
+  d.setVisible(false);
+  const front = await openWindow(1);
+  d.takeOver();
+  front.window.changeLength(5);
+  await front.window.idle();
+  d.setVisible(true);
+  await c.idle();
+  expect(c.state().settings.plannedMin.READ).toBe(15);
 });

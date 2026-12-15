@@ -3,13 +3,13 @@ import { createController, type Screen } from './controller';
 import { openStore, type Store } from './store';
 import { T0, m } from './test/blocks';
 import { fakeDevice } from './test/fakeDevice';
-import { canApplyUpdate, updateWhenIdle } from './update';
+import { canApplyUpdate, connectUpdates, updateWhenIdle } from './update';
 
 test('an untouched start screen can reload', () => {
   expect(canApplyUpdate({ screen: 'start', touched: false, error: null })).toBe(true);
 });
 
-test.each<Screen>(['loading', 'resume', 'run', 'end', 'break', 'records'])('the %s screen cannot reload', (screen) => {
+test.each<Screen>(['loading', 'elsewhere', 'resume', 'run', 'end', 'break', 'records'])('the %s screen cannot reload', (screen) => {
   expect(canApplyUpdate({ screen, touched: false, error: null })).toBe(false);
 });
 
@@ -77,4 +77,35 @@ test('gives way when something is pressed in the meantime', async () => {
   controller.openRecords();
   controller.closeRecords();
   await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+});
+
+test('a reload caused by another window waits for the block', async () => {
+  const { controller, device } = await setUp();
+  const reload = vi.fn();
+  const apply = vi.fn(async () => {});
+  let options: Parameters<Parameters<typeof connectUpdates>[1]>[0];
+  connectUpdates(controller, (o) => ((options = o), apply), reload);
+  await controller.start(3);
+
+  // What the plugin does once the new version controls this window.
+  const controlled = () => (options?.onNeedReload ? options.onNeedReload() : reload());
+  controlled();
+  await controller.idle();
+  expect(reload).not.toHaveBeenCalled();
+
+  device.set(m(10));
+  controller.tick();
+  controller.answer(3, 0);
+  controller.skipBreak();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  expect(apply).not.toHaveBeenCalled();
+});
+
+test('asks the waiting version to take over when idle', async () => {
+  const { controller } = await setUp();
+  const reload = vi.fn();
+  const apply = vi.fn(async () => {});
+  connectUpdates(controller, (o) => (queueMicrotask(() => o!.onNeedRefresh!()), apply), reload);
+  await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+  expect(reload).not.toHaveBeenCalled();
 });

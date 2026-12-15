@@ -45,7 +45,8 @@ test('asks for energy again for every block', async () => {
   await app.tap('저장');
   expect(text('05:00')).toBeTruthy();
   await app.at(1);
-  expect(text('04:00')).toBeTruthy();
+  // The break began half a second into the first minute.
+  expect(text('04:01')).toBeTruthy();
   await app.tap('건너뛰기');
   expect(app.controller.state().screen).toBe('start');
   expect(button('시작')!.disabled).toBe(true);
@@ -169,4 +170,12 @@ test('undo appears after a tap without moving the other buttons', async () => {
   expect(text('읽기 · 끊김 0')).toBeTruthy();
   expect(button('취소')).toBeNull();
   expect(slots()).toBe(before);
+});
+
+test('explains when another window is in use', async () => {
+  await app.start();
+  await act(async () => app.device.takeOver());
+  expect(text('다른 창에서 열려 있어요')).toBeTruthy();
+  await app.tap('여기서 열기');
+  expect(button('이어서 보기')).toBeTruthy();
 });

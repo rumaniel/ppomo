@@ -51,6 +51,8 @@ export class TestApp {
   async start() {
     await this.tap('3');
     await this.tap('시작');
+    // The run screen ignores taps at first.
+    this.device.set(this.device.now() + 500);
   }
 }
 

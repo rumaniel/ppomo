@@ -1,3 +1,4 @@
+import type { registerSW } from 'virtual:pwa-register';
 import type { AppState, Controller } from './controller';
 
 /** A reload must not interrupt a block, drop a choice, or lose an unsaved change. */
@@ -23,4 +24,16 @@ export function updateWhenIdle(controller: Controller, apply: () => void): () =>
     ready = true;
     void check();
   };
+}
+
+/**
+ * A new version takes over every open window at once, whichever one asked for
+ * it, so each window also decides for itself when to reload.
+ */
+export function connectUpdates(controller: Controller, register: typeof registerSW, reload: () => void) {
+  const applyUpdate = register({
+    immediate: true,
+    onNeedRefresh: updateWhenIdle(controller, () => void applyUpdate(true)),
+    onNeedReload: updateWhenIdle(controller, reload),
+  });
 }

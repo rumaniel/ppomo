@@ -4,6 +4,8 @@ export interface FakeDevice extends Device {
   set(ms: number): void;
   setVisible(v: boolean): void;
   setAwake(held: boolean): void;
+  /** Another window takes over. */
+  takeOver(): void;
   vibrations: (number | number[])[];
   awakeOn: boolean;
   shareResult: ShareResult;
@@ -14,6 +16,7 @@ export interface FakeDevice extends Device {
 export function fakeDevice(startMs: number): FakeDevice {
   let now = startMs;
   let visible = true;
+  let onLost: (() => void) | null = null;
   const onVisible = new Set<(v: boolean) => void>();
   const onAwake = new Set<(held: boolean) => void>();
   const subscribe = <T>(set: Set<T>, cb: T) => {
@@ -34,6 +37,10 @@ export function fakeDevice(startMs: number): FakeDevice {
       onVisible.forEach((cb) => cb(v));
     },
     setAwake: (held) => onAwake.forEach((cb) => cb(held)),
+    takeOver() {
+      onLost?.();
+      onLost = null;
+    },
 
     now: () => now,
     offsetMin: () => 540,
@@ -48,6 +55,7 @@ export function fakeDevice(startMs: number): FakeDevice {
     },
     download: (file) => void device.downloaded.push(file),
     requestPersist() {},
+    claim: (cb) => void (onLost = cb),
   };
   return device;
 }

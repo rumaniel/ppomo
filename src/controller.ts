@@ -6,7 +6,7 @@ import { BlockInProgressError, DEFAULT_SETTINGS, type Settings, type Store } fro
 
 type CsvKind = 'sessions' | 'events';
 
-export type Screen = 'loading' | 'start' | 'resume' | 'run' | 'end' | 'break' | 'records';
+export type Screen = 'loading' | 'elsewhere' | 'start' | 'resume' | 'run' | 'end' | 'break' | 'records';
 
 export interface AppState {
   screen: Screen;
@@ -32,6 +32,7 @@ export interface Controller {
   now(): number;
   /** Resolves when nothing is being started or saved, or a save has stopped at an error. */
   idle(): Promise<void>;
+  /** Loads everything and makes this the live window. */
   init(): Promise<void>;
   tick(): void;
   touch(): void;
@@ -63,6 +64,8 @@ export const BREAK_MS = 300_000;
 export const END_PATTERN = [500, 200, 500, 200, 500];
 const REPEAT_MS = 2000;
 const UNDO_MS = 5000;
+/** A double tap on the button that opened the run screen must not land on the buttons that replace it. */
+const SETTLE_MS = 500;
 const OBSERVED_MS = 2000;
 const MIN_LENGTH = 5;
 const MAX_LENGTH = 60;
@@ -134,9 +137,10 @@ export function createController(openStore: () => Promise<Store>, device: Device
   }
 
   let starting: Promise<void> | null = null;
+  let opening: Promise<void> | null = null;
 
   async function idle() {
-    while (starting || saving) await (starting ?? saving);
+    while (starting || opening || saving) await (starting ?? opening ?? saving);
   }
 
   function fail(again?: () => void) {
@@ -229,6 +233,12 @@ export function createController(openStore: () => Promise<Store>, device: Device
     return true;
   }
 
+  /** Less than `ms` after `since`. False if the clock has moved back past it. */
+  function within(ms: number, since: number): boolean {
+    const gap = device.now() - since;
+    return gap >= 0 && gap < ms;
+  }
+
   /** The running block, if it can take an action right now. */
   function actionable(): { paused: boolean } | null {
     if (state.screen !== 'run' || endIfDue()) return null;
@@ -257,14 +267,39 @@ export function createController(openStore: () => Promise<Store>, device: Device
     if (device.visible()) record('RETURN');
   }
 
-  async function init() {
+  // The installed app and a browser tab share one database, so only the window
+  // in front is live. One that was left behind forgets its state and loads it
+  // again when it comes back.
+  let live = false;
+
+  function claim() {
+    if (live) return;
+    live = true;
+    device.claim(() => {
+      live = false;
+      device.keepAwake(false);
+      set({ screen: 'elsewhere', block: null, timer: null, breakLeftMs: null, undo: null });
+    });
+  }
+
+  function init() {
+    opening ??= open().finally(() => {
+      opening = null;
+    });
+    return opening;
+  }
+
+  async function open() {
+    claim();
     try {
       store ??= await openStore();
+      await saved();
       const [settings, block, blocks] = await Promise.all([
         store.loadSettings(),
         store.openBlock(),
         store.finishedBlocks(),
       ]);
+      if (!live) return;
       set({ settings, blocks });
       device.requestPersist();
       enter(block);
@@ -279,6 +314,13 @@ export function createController(openStore: () => Promise<Store>, device: Device
       starting = null;
     });
     await starting;
+  }
+
+  let runShownAt = 0;
+
+  function showRun(patch: Partial<AppState> = {}) {
+    runShownAt = device.now();
+    set({ ...patch, screen: 'run' });
   }
 
   async function begin(energy: Energy) {
@@ -301,8 +343,9 @@ export function createController(openStore: () => Promise<Store>, device: Device
         answeredAt: null,
       };
       await store.startSession(session);
+      if (!live) return;
       const block = { session, events: [] };
-      set({ screen: 'run', block, timer: timerAt(block, device.now()) });
+      showRun({ block, timer: timerAt(block, device.now()) });
       device.keepAwake(true);
     } catch (e) {
       if (e instanceof BlockInProgressError) await init();
@@ -327,6 +370,10 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
   device.onAwake((awake) => set({ awake }));
   device.onVisibility((visible) => {
+    if (visible && !live) {
+      void init();
+      return;
+    }
     if (state.screen === 'break') updateBreak(false);
     if (!runningBlock() || endIfDue()) return;
     record(visible ? 'RETURN' : 'LEAVE');
@@ -373,15 +420,13 @@ export function createController(openStore: () => Promise<Store>, device: Device
     start,
 
     resume() {
-      if (state.screen === 'resume' && !endIfDue()) set({ screen: 'run' });
+      if (state.screen === 'resume' && !endIfDue()) showRun();
     },
 
     interrupt(type) {
-      const now = actionable();
-      if (!now || now.paused) return;
+      if (actionable()?.paused !== false) return;
       const last = state.block!.events.findLast((e) => e.type === type);
-      const gap = device.now() - (last?.at ?? -Infinity);
-      if (gap >= 0 && gap < REPEAT_MS) return;
+      if (within(SETTLE_MS, runShownAt) || within(REPEAT_MS, last?.at ?? -Infinity)) return;
       const { id } = record(type);
       set({ undo: { eventId: id, until: device.now() + UNDO_MS } });
       device.vibrate(TAP_MS);

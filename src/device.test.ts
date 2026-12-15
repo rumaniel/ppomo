@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   device.keepAwake(false);
   vi.restoreAllMocks();
-  for (const key of ['wakeLock', 'share', 'canShare', 'vibrate', 'storage']) define(key, undefined);
+  for (const key of ['wakeLock', 'share', 'canShare', 'vibrate', 'storage', 'locks']) define(key, undefined);
 });
 
 test('asks for the lock again when the page returns', async () => {
@@ -160,4 +160,23 @@ test('a refused storage request is ignored', async () => {
 test('gives the offset ahead of UTC', () => {
   const now = Date.now();
   expect(device.offsetMin(now)).toBe(0 - new Date(now).getTimezoneOffset());
+});
+
+test('claiming takes the lock from other windows and reports losing it', async () => {
+  let lose!: (e: Error) => void;
+  const locks = { request: vi.fn(() => new Promise((_, reject) => (lose = reject))) };
+  define('locks', locks);
+  const lost = vi.fn();
+  device.claim(lost);
+  expect(locks.request).toHaveBeenCalledWith('ppomo', { steal: true }, expect.any(Function));
+  await settle();
+  expect(lost).not.toHaveBeenCalled();
+  lose(new DOMException('stolen', 'AbortError'));
+  await settle();
+  expect(lost).toHaveBeenCalledTimes(1);
+});
+
+test('claiming without lock support does nothing', () => {
+  define('locks', undefined);
+  expect(() => device.claim(() => {})).not.toThrow();
 });

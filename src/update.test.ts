@@ -9,7 +9,7 @@ test('an untouched start screen can reload', () => {
   expect(canApplyUpdate({ screen: 'start', touched: false, error: null })).toBe(true);
 });
 
-test.each<Screen>(['loading', 'resume', 'run', 'end', 'records'])('the %s screen cannot reload', (screen) => {
+test.each<Screen>(['loading', 'resume', 'run', 'end', 'break', 'records'])('the %s screen cannot reload', (screen) => {
   expect(canApplyUpdate({ screen, touched: false, error: null })).toBe(false);
 });
 
@@ -61,6 +61,7 @@ test('waits for the block and its answer to be saved', async () => {
   expect(apply).not.toHaveBeenCalled();
   apply.mockImplementation(() => expect(answered).toBe(true));
   controller.answer(3, 0);
+  controller.skipBreak();
   expect(apply).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
   expect(apply).toHaveReturned();

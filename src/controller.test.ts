@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { END_PATTERN, TAP_MS, createController, type Controller } from './controller';
+import { BREAK_MS, END_PATTERN, TAP_MS, createController, type Controller } from './controller';
 import { openStore, type Store } from './store';
 import { T0, m } from './test/blocks';
 import { fakeDevice, type FakeDevice } from './test/fakeDevice';
@@ -46,7 +46,7 @@ test('runs a block from start to answer', async () => {
 
   c.answer(2, 1);
   await c.idle();
-  expect(c.state().screen).toBe('start');
+  expect(c.state().screen).toBe('break');
   expect(c.state().blocks[0].session).toMatchObject({ energyAfter: 2, answeredAt: m(10) });
   expect(c.state().blocks[0].events).toMatchObject([{ type: 'DRIFT', at: null }]);
 
@@ -100,6 +100,7 @@ test('can start again right after answering', async () => {
   await c.start(3);
   c.stop();
   c.answer(3, 0);
+  c.skipBreak();
   await c.start(4);
   expect(c.state().screen).toBe('run');
   expect(c.state().block!.session.energyBefore).toBe(4);
@@ -398,4 +399,68 @@ test('idle waits for a block that is being started', async () => {
   void c.start(3);
   await c.idle();
   expect(c.state().screen).toBe('run');
+});
+
+async function toBreak() {
+  await c.start(3);
+  d.set(m(10));
+  c.tick();
+  c.answer(3, 0);
+  await c.idle();
+  d.vibrations.length = 0;
+}
+
+test('the break keeps the screen on and ends with a vibration', async () => {
+  await toBreak();
+  expect(c.state()).toMatchObject({ screen: 'break', block: null, breakLeftMs: BREAK_MS });
+  expect(d.awakeOn).toBe(true);
+  d.set(m(11));
+  c.tick();
+  expect(c.state().breakLeftMs).toBe(4 * 60_000);
+  d.set(m(15) - 1);
+  c.tick();
+  expect(c.state().screen).toBe('break');
+  d.set(m(15));
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'start', breakLeftMs: null });
+  expect(d.vibrations).toEqual([END_PATTERN]);
+  expect(d.awakeOn).toBe(false);
+});
+
+test('a skipped break ends quietly', async () => {
+  await toBreak();
+  c.skipBreak();
+  expect(c.state().screen).toBe('start');
+  expect(d.vibrations).toEqual([]);
+  expect(d.awakeOn).toBe(false);
+});
+
+test('a break that ended while away ends quietly', async () => {
+  await toBreak();
+  d.set(m(11));
+  d.setVisible(false);
+  d.set(m(20));
+  d.setVisible(true);
+  expect(c.state().screen).toBe('start');
+  expect(d.vibrations).toEqual([]);
+});
+
+test('coming back during the break keeps it going', async () => {
+  await toBreak();
+  d.setVisible(false);
+  d.set(m(12));
+  d.setVisible(true);
+  expect(c.state()).toMatchObject({ screen: 'break', breakLeftMs: 3 * 60_000 });
+});
+
+test('a clock moved back does not stretch the break', async () => {
+  await toBreak();
+  d.set(m(2));
+  c.tick();
+  expect(c.state().breakLeftMs).toBe(BREAK_MS);
+});
+
+test('a reopened app does not resume the break', async () => {
+  await toBreak();
+  expect((await reopen(11)).state().screen).toBe('start');
 });

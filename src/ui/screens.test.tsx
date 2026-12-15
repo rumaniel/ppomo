@@ -43,6 +43,10 @@ test('asks for energy again for every block', async () => {
   await app.tap('종료');
   await app.tap('2');
   await app.tap('저장');
+  expect(text('05:00')).toBeTruthy();
+  await app.at(1);
+  expect(text('04:00')).toBeTruthy();
+  await app.tap('건너뛰기');
   expect(app.controller.state().screen).toBe('start');
   expect(button('시작')!.disabled).toBe(true);
 });

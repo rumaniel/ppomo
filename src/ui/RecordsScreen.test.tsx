@@ -20,6 +20,7 @@ async function finishBlock(startMinute: number, stopAfter?: number) {
   await app.tap('하나 더하기');
   await app.tap('2');
   await app.tap('저장');
+  await app.tap('건너뛰기');
 }
 
 const rows = () => screen.queryAllByRole('listitem').map((li) => li.textContent);

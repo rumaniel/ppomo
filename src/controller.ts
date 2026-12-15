@@ -6,7 +6,7 @@ import { BlockInProgressError, DEFAULT_SETTINGS, type Settings, type Store } fro
 
 type CsvKind = 'sessions' | 'events';
 
-export type Screen = 'loading' | 'start' | 'resume' | 'run' | 'end' | 'records';
+export type Screen = 'loading' | 'start' | 'resume' | 'run' | 'end' | 'break' | 'records';
 
 export interface AppState {
   screen: Screen;
@@ -14,6 +14,7 @@ export interface AppState {
   /** The block that is running or waiting for its end answer. */
   block: Block | null;
   timer: TimerView | null;
+  breakLeftMs: number | null;
   awake: boolean;
   /** Something was pressed since the start screen appeared. */
   touched: boolean;
@@ -43,6 +44,7 @@ export interface Controller {
   unpause(): void;
   stop(): void;
   answer(energy: Energy, missedDrift: number): void;
+  skipBreak(): void;
   openRecords(): void;
   closeRecords(): void;
   exportBoth(): Promise<ShareResult>;
@@ -51,6 +53,7 @@ export interface Controller {
 }
 
 export const TAP_MS = 40;
+export const BREAK_MS = 300_000;
 export const END_PATTERN = [500, 200, 500, 200, 500];
 const REPEAT_MS = 2000;
 const OBSERVED_MS = 2000;
@@ -68,6 +71,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     settings: DEFAULT_SETTINGS,
     block: null,
     timer: null,
+    breakLeftMs: null,
     awake: true,
     touched: false,
     blocks: [],
@@ -132,7 +136,26 @@ export function createController(openStore: () => Promise<Store>, device: Device
   }
 
   function goStart() {
-    set({ screen: 'start', block: null, timer: null, touched: false });
+    device.keepAwake(false);
+    set({ screen: 'start', block: null, timer: null, breakLeftMs: null, touched: false });
+  }
+
+  let breakEndsAt = 0;
+
+  function startBreak() {
+    breakEndsAt = device.now() + BREAK_MS;
+    device.keepAwake(true);
+    set({ screen: 'break', block: null, timer: null, breakLeftMs: BREAK_MS });
+  }
+
+  function updateBreak(vibrate: boolean) {
+    const breakLeftMs = Math.min(BREAK_MS, breakEndsAt - device.now());
+    if (breakLeftMs > 0) {
+      set({ breakLeftMs });
+      return;
+    }
+    if (vibrate) device.vibrate(END_PATTERN);
+    goStart();
   }
 
   function runningBlock(): Block | null {
@@ -287,6 +310,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
   device.onAwake((awake) => set({ awake }));
   device.onVisibility((visible) => {
+    if (state.screen === 'break') updateBreak(false);
     if (!runningBlock() || endIfDue()) return;
     record(visible ? 'RETURN' : 'LEAVE');
   });
@@ -302,6 +326,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     init,
 
     tick() {
+      if (state.screen === 'break') updateBreak(device.visible());
       const block = runningBlock();
       if (!block || endIfDue()) return;
       const timer = timerAt(block, device.now());
@@ -367,10 +392,14 @@ export function createController(openStore: () => Promise<Store>, device: Device
         type: 'DRIFT',
       }));
       const finished = { session: { ...session, ...answer }, events: [...events, ...missed] };
-      // Queued before the start screen appears, because an update may reload there.
+      // Queued first, because an update may reload as soon as the start screen appears.
       save(() => store.answerSession(session.id, answer, missed));
       set({ blocks: [finished, ...state.blocks] });
-      goStart();
+      startBreak();
+    },
+
+    skipBreak() {
+      if (state.screen === 'break') goStart();
     },
 
     openRecords() {

@@ -360,9 +360,10 @@ export function createController(openStore: () => Promise<Store>, device: Device
         type: 'DRIFT',
       }));
       const finished = { session: { ...session, ...answer }, events: [...events, ...missed] };
+      // Queued before the start screen appears, because an update may reload there.
+      save(() => store.answerSession(session.id, answer, missed));
       set({ blocks: [finished, ...state.blocks] });
       goStart();
-      save(() => store.answerSession(session.id, answer, missed));
     },
 
     openRecords() {

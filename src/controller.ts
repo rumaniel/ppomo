@@ -1,7 +1,10 @@
-import type { Device } from './device';
+import type { Device, ShareResult } from './device';
+import { csvName, eventsCsv, sessionsCsv, type OffsetOf } from './domain/csv';
 import { timerAt, type TimerView } from './domain/timer';
 import type { Block, BlockEvent, Energy, EventType, Place, Session, TaskType } from './domain/types';
 import { BlockInProgressError, DEFAULT_SETTINGS, type Settings, type Store } from './store';
+
+type CsvKind = 'sessions' | 'events';
 
 export type Screen = 'loading' | 'start' | 'resume' | 'run' | 'end' | 'records';
 
@@ -22,6 +25,7 @@ export interface AppState {
 export interface Controller {
   state(): AppState;
   subscribe(cb: () => void): () => void;
+  offsetOf: OffsetOf;
   /** Resolves when nothing is being started or saved, or a save has stopped at an error. */
   idle(): Promise<void>;
   init(): Promise<void>;
@@ -39,6 +43,9 @@ export interface Controller {
   answer(energy: Energy, missedDrift: number): void;
   openRecords(): void;
   closeRecords(): void;
+  exportBoth(): Promise<ShareResult>;
+  /** Counts as an export once both files have been taken since the records were opened. */
+  download(kind: CsvKind): void;
 }
 
 export const TAP_MS = 40;
@@ -267,6 +274,15 @@ export function createController(openStore: () => Promise<Store>, device: Device
     save(() => store.saveSettings(settings));
   }
 
+  function csvFile(kind: CsvKind): File {
+    const toCsv = kind === 'sessions' ? sessionsCsv : eventsCsv;
+    return new File([toCsv(state.blocks, device.offsetMin)], csvName(kind, device.now(), device.offsetMin), {
+      type: 'text/csv',
+    });
+  }
+
+  const downloaded = new Set<CsvKind>();
+
   device.onAwake((awake) => set({ awake }));
   device.onVisibility((visible) => {
     if (!runningBlock() || endIfDue()) return;
@@ -275,6 +291,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
   return {
     state: () => state,
+    offsetOf: device.offsetMin,
     subscribe(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -349,11 +366,27 @@ export function createController(openStore: () => Promise<Store>, device: Device
     },
 
     openRecords() {
-      if (state.screen === 'start') set({ screen: 'records' });
+      if (state.screen !== 'start') return;
+      downloaded.clear();
+      set({ screen: 'records' });
+      // Another tab may have added blocks since this one was opened.
+      save(async () => set({ blocks: await store.finishedBlocks() }));
     },
 
     closeRecords() {
       if (state.screen === 'records') goStart();
+    },
+
+    async exportBoth() {
+      const result = await device.share([csvFile('sessions'), csvFile('events')]);
+      if (result === 'shared') change({ lastExportAt: device.now() });
+      return result;
+    },
+
+    download(kind) {
+      device.download(csvFile(kind));
+      downloaded.add(kind);
+      if (downloaded.size === 2) change({ lastExportAt: device.now() });
     },
   };
 }

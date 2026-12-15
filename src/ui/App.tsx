@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Controller } from '../controller';
 import { EndScreen } from './EndScreen';
 import type { ScreenProps } from './parts';
+import { RecordsScreen } from './RecordsScreen';
 import { ResumeScreen } from './ResumeScreen';
 import { RunScreen } from './RunScreen';
 import { StartScreen } from './StartScreen';
@@ -16,6 +17,8 @@ function Current(props: ScreenProps) {
       return <RunScreen {...props} />;
     case 'end':
       return <EndScreen {...props} />;
+    case 'records':
+      return <RecordsScreen {...props} />;
     default:
       return null;
   }

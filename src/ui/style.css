@@ -97,6 +97,10 @@ button.primary:disabled {
   color: var(--muted);
 }
 
+button:disabled {
+  color: var(--muted);
+}
+
 button.quiet {
   background: none;
   color: var(--muted);
@@ -346,4 +350,72 @@ button.quiet {
 .resume p {
   margin: 0;
   text-align: center;
+}
+
+/* Records */
+
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 12px 20px;
+}
+
+.records header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.records header button {
+  flex: none;
+  min-width: 72px;
+}
+
+.records h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.records ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.records > p {
+  flex: 1;
+  margin: 0;
+}
+
+.records li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.when {
+  min-width: 6.5em;
+  color: var(--muted);
+}
+
+.export {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.export p {
+  margin: 0;
+  color: var(--distract-text);
 }

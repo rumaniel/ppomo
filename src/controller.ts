@@ -34,6 +34,8 @@ export interface Controller {
   setTask(t: TaskType): void;
   setPlace(p: Place): void;
   changeLength(delta: 5 | -5): void;
+  /** Turns down the current suggestion for this task. */
+  keepLength(): void;
   start(energy: Energy): Promise<void>;
   resume(): void;
   interrupt(type: 'DRIFT' | 'DISTRACT'): void;
@@ -317,6 +319,11 @@ export function createController(openStore: () => Promise<Store>, device: Device
       const { lastTask, plannedMin } = state.settings;
       const next = Math.min(MAX_LENGTH, Math.max(MIN_LENGTH, plannedMin[lastTask] + delta));
       change({ plannedMin: { ...plannedMin, [lastTask]: next } });
+    },
+
+    keepLength() {
+      const { lastTask, keptAt } = state.settings;
+      change({ keptAt: { ...keptAt, [lastTask]: device.now() } });
     },
 
     start,

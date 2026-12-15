@@ -183,6 +183,21 @@ button.quiet {
   text-align: center;
 }
 
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.suggestion span {
+  flex: 1;
+}
+
+.suggestion button {
+  flex: none;
+  min-width: 64px;
+}
+
 .field {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,36 @@
 import { useState } from 'preact/hooks';
+import { suggest } from '../domain/suggest';
 import type { Energy } from '../domain/types';
 import { PLACE_LABEL, TASK_LABEL } from './labels';
 import { Choices, EnergyPicker, type ScreenProps } from './parts';
+
+function Goal({ controller, state }: ScreenProps) {
+  const { lastTask, plannedMin, keptAt } = state.settings;
+  const sameTask = state.blocks.filter((b) => b.session.taskType === lastTask);
+  const suggestion = suggest(sameTask, plannedMin[lastTask], keptAt[lastTask]);
+
+  if (!suggestion) return <div class="goal">끊김 없이 마치기</div>;
+  if (suggestion.kind === 'STEADY') {
+    return (
+      <div class="suggestion">
+        <span>잘 이어가고 있어요</span>
+        <button onClick={controller.keepLength}>확인</button>
+      </div>
+    );
+  }
+  const up = suggestion.kind === 'UP';
+  return (
+    <div class="suggestion">
+      <span>
+        {up
+          ? `10번 중 ${suggestion.clean}번 해냈어요. ${suggestion.to}분으로 늘려 볼까요?`
+          : `조금 짧게 해 볼까요? ${suggestion.to}분`}
+      </span>
+      <button onClick={() => controller.changeLength(up ? 5 : -5)}>{up ? '늘리기' : '줄이기'}</button>
+      <button onClick={controller.keepLength}>유지</button>
+    </div>
+  );
+}
 
 export function StartScreen({ controller, state }: ScreenProps) {
   const [energy, setEnergy] = useState<Energy | null>(null);
@@ -25,7 +54,7 @@ export function StartScreen({ controller, state }: ScreenProps) {
             +
           </button>
         </div>
-        <div class="goal">끊김 없이 마치기</div>
+        <Goal controller={controller} state={state} />
         <EnergyPicker
           value={energy}
           onChange={(value) => {

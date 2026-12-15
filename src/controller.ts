@@ -48,6 +48,7 @@ export interface Controller {
   skipBreak(): void;
   openRecords(): void;
   closeRecords(): void;
+  deleteBlock(id: string): void;
   exportBoth(): Promise<ShareResult>;
   /** Counts as an export once both files have been taken since the records were opened. */
   download(kind: CsvKind): void;
@@ -422,6 +423,14 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
     closeRecords() {
       if (state.screen === 'records') goStart();
+    },
+
+    deleteBlock(id) {
+      set({ blocks: state.blocks.filter((b) => b.session.id !== id) });
+      save(async () => {
+        await store.deleteSession(id);
+        set({ blocks: await store.finishedBlocks() });
+      });
     },
 
     async exportBoth() {

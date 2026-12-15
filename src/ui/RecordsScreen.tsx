@@ -11,7 +11,8 @@ const SHARE_MESSAGE: Record<ShareResult, string | null> = {
   failed: '공유하지 못했어요. 아래에서 하나씩 내려받아 주세요.',
 };
 
-function Row({ block, offsetOf }: { block: Block; offsetOf: OffsetOf }) {
+function Row({ block, offsetOf, onDelete }: { block: Block; offsetOf: OffsetOf; onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
   const { startedAt, taskType, place, plannedMin, status } = block.session;
   const iso = formatLocal(startedAt, offsetOf(startedAt));
   const count = (type: EventType) => block.events.filter((e) => e.type === type).length;
@@ -20,6 +21,17 @@ function Row({ block, offsetOf }: { block: Block; offsetOf: OffsetOf }) {
       <span class="when">{`${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`}</span>
       <span>{`${TASK_LABEL[taskType]} · ${PLACE_LABEL[place]} · ${plannedMin}분 · ${status === 'COMPLETED' ? '완료' : '중단'}`}</span>
       <span class="label">{`멍해짐 ${count('DRIFT')} · 딴짓함 ${count('DISTRACT')}`}</span>
+      {asking ? (
+        <div class="small confirm">
+          <span>지울까요? 되돌릴 수 없어요</span>
+          <button onClick={onDelete}>지우기</button>
+          <button onClick={() => setAsking(false)}>취소</button>
+        </div>
+      ) : (
+        <button class="quiet delete" onClick={() => setAsking(true)}>
+          삭제
+        </button>
+      )}
     </li>
   );
 }
@@ -48,7 +60,12 @@ export function RecordsScreen({ controller, state }: ScreenProps) {
       ) : (
         <ul>
           {state.blocks.map((block) => (
-            <Row key={block.session.id} block={block} offsetOf={controller.offsetOf} />
+            <Row
+              key={block.session.id}
+              block={block}
+              offsetOf={controller.offsetOf}
+              onDelete={() => controller.deleteBlock(block.session.id)}
+            />
           ))}
         </ul>
       )}

@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/preact';
+import { act, fireEvent, screen, within } from '@testing-library/preact';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createController } from '../controller';
 import { openStore } from '../store';
@@ -123,4 +123,30 @@ test('closing uses the back button, so no entry is left behind', async () => {
   await app.tap('닫기');
   expect(back).toHaveBeenCalledTimes(1);
   expect(app.controller.state().screen).toBe('start');
+});
+
+test('deletes one block after asking', async () => {
+  await finishBlock(0);
+  await finishBlock(60);
+  await app.tap('기록');
+  const first = () => within(screen.getAllByRole('listitem')[0]);
+  const press = async (name: string) => {
+    await act(async () => {
+      fireEvent.click(first().getByRole('button', { name }));
+    });
+    await app.settle();
+  };
+  await press('삭제');
+  expect(first().getByText('지울까요? 되돌릴 수 없어요')).toBeTruthy();
+  await press('취소');
+  expect(rows()).toHaveLength(2);
+  await press('삭제');
+  await press('지우기');
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toContain('12/15 14:00');
+
+  await app.reopen(m(100));
+  const [left, ...rest] = app.controller.state().blocks;
+  expect(rest).toEqual([]);
+  expect(left.events.map((e) => e.type)).toEqual(['DISTRACT', 'DRIFT']);
 });

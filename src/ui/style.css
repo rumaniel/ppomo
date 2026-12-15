@@ -444,14 +444,35 @@ button.quiet {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 16px;
-  align-items: baseline;
-  padding: 12px 0;
+  align-items: center;
+  padding: 4px 0;
   border-top: 1px solid var(--line);
 }
 
 .when {
   min-width: 6.5em;
   color: var(--muted);
+}
+
+.records .delete {
+  flex: none;
+  min-width: 64px;
+  min-height: 48px;
+  margin-left: auto;
+}
+
+.records .confirm {
+  flex-basis: 100%;
+}
+
+.records .confirm button {
+  flex: none;
+  min-width: 72px;
+  min-height: 48px;
+}
+
+.records .confirm span {
+  text-align: left;
 }
 
 .export {

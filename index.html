@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<title>뽀모도로 타이머: 기기 시험</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 640px;
+    padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+    background: #000; color: #d6d6d6;
+    font: 17px/1.55 system-ui, sans-serif; word-break: keep-all;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: #a3a3a3; }
+  section { padding: 20px 0; border-top: 1px solid #2c2c2c; }
+  .now { color: #fff; font-size: 20px; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  button {
+    flex: 1 1 120px; min-height: 56px; padding: 8px 14px;
+    background: #1d1d1d; color: #f0f0f0; border: 1px solid #454545; border-radius: 12px;
+    font: inherit;
+  }
+  button:active { background: #333; }
+  button:focus-visible { outline: 3px solid #f0a35e; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #f0a35e; color: #1a0f04; border-color: #f0a35e; }
+  button:disabled { opacity: .45; }
+  pre {
+    white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; padding: 14px;
+    background: #101010; border-radius: 12px; font: 14px/1.5 ui-monospace, monospace; color: #c4c4c4;
+  }
+</style>
+</head>
+<body>
+<h1>기기 시험</h1>
+<p>1번부터 차례로 해 보고, 마지막에 결과를 복사해 주세요.</p>
+
+<section>
+  <h2>1. 반쯤 접힘 감지</h2>
+  <p>자동 회전을 켜고, 노트북처럼 반쯤 접어 세운 뒤 다시 펼쳐 보세요.</p>
+  <div class="now" id="posture" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>2. 진동</h2>
+  <p>폰을 무음 모드로 바꾸고 누르세요. 5초 뒤에 진동합니다. 방해 금지 모드에서도 한 번 더 해 보세요.</p>
+  <div class="row"><button id="vibrate">5초 뒤 진동</button></div>
+  <div class="now" id="vibrateNow" aria-live="polite"></div>
+  <p>무음 모드에서 진동이 느껴졌나요?</p>
+  <div class="row" data-ask="silent"><button>네</button><button>아니요</button></div>
+  <p>방해 금지 모드에서 진동이 느껴졌나요?</p>
+  <div class="row" data-ask="dnd"><button>네</button><button>아니요</button></div>
+</section>
+
+<section>
+  <h2>3. 화면 켜짐 유지</h2>
+  <p>시작한 뒤 폰을 건드리지 말고 두세요. 화면이 켜져 있다가 끝날 때 진동하면 성공입니다. 폰의 화면 자동 꺼짐 시간보다 긴 쪽을 고르세요.</p>
+  <div class="row" id="runButtons">
+    <button data-min="1">1분</button><button data-min="5">5분</button><button data-min="25">25분</button>
+  </div>
+  <div class="row"><button id="stop" disabled>중단</button></div>
+  <div class="now" id="run" aria-live="off">대기 중</div>
+</section>
+
+<section>
+  <h2>4. CSV 공유</h2>
+  <p>예시 파일을 공유 시트로 보냅니다. 내 파일이나 드라이브에 저장해 보세요.</p>
+  <div class="row"><button id="share">예시 CSV 공유</button></div>
+  <div class="now" id="shareNow" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>5. 저장 공간 보호</h2>
+  <p>브라우저가 기록을 임의로 지우지 않도록 요청합니다. 홈 화면에 설치한 뒤에 다시 눌러 보세요.</p>
+  <div class="row"><button id="persist">보호 요청</button></div>
+  <div class="now" id="persistNow" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>결과</h2>
+  <p>이 페이지는 아무것도 전송하지 않습니다. 복사한 내용은 직접 붙여넣어야 전달됩니다.</p>
+  <pre id="result"></pre>
+  <div class="row"><button id="copy">결과 복사</button></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const clock = () => new Date().toLocaleTimeString('ko-KR', { hour12: false });
+const result = { postures: [], vibrate: [], runs: [], share: '시험 안 함', persist: '시험 안 함', silent: '답 없음', dnd: '답 없음' };
+
+function render() {
+  $('result').textContent = [
+    `실행 방식: ${matchMedia('(display-mode: standalone)').matches ? '설치한 앱' : '브라우저 탭'}`,
+    `접힘 API: ${'devicePosture' in navigator ? '있음' : '없음'} / 화면 분할 API: ${window.viewport?.segments !== undefined ? '있음' : '없음'}`,
+    '접힘 기록:', ...result.postures.map(x => '  ' + x),
+    '진동 호출:', ...result.vibrate.map(x => '  ' + x),
+    `  무음 모드에서 느낌: ${result.silent} / 방해 금지에서 느낌: ${result.dnd}`,
+    '화면 유지:', ...result.runs.map(x => '  ' + x),
+    `CSV 공유: ${result.share}`,
+    `저장 보호: ${result.persist}`,
+    navigator.userAgent,
+  ].join('\n');
+}
+
+// 1. 접힘
+function readPosture() {
+  const type = navigator.devicePosture?.type;
+  const folded = type === 'folded' || matchMedia('(device-posture: folded)').matches;
+  const segments = window.viewport?.segments;
+  const halves = segments?.length > 1
+    ? ', 영역 ' + segments.map(s => `${Math.round(s.width)}x${Math.round(s.height)}`).join(' + ') : '';
+  const state = type === undefined ? '감지 불가' : folded ? '반쯤 접힘' : '펼침 또는 완전히 접힘';
+  const line = `${state}, 화면 ${innerWidth}x${innerHeight}${halves}`;
+  $('posture').textContent = line;
+  if (!result.postures.at(-1)?.endsWith(line)) result.postures = [...result.postures, `${clock()} ${line}`].slice(-12);
+  render();
+}
+navigator.devicePosture?.addEventListener('change', readPosture);
+addEventListener('resize', readPosture);
+
+// 2. 진동
+const buzz = () => navigator.vibrate ? navigator.vibrate([500, 200, 500, 200, 500]) : false;
+$('vibrate').onclick = () => {
+  $('vibrate').disabled = true;
+  $('vibrateNow').textContent = '5초 뒤에 진동합니다';
+  setTimeout(() => {
+    const ok = buzz();
+    $('vibrateNow').textContent = ok ? '지금 진동을 보냈습니다' : '브라우저가 진동을 거부했습니다';
+    result.vibrate.push(`${clock()} ${ok ? '허용' : '거부'}`);
+    $('vibrate').disabled = false;
+    render();
+  }, 5000);
+};
+document.querySelectorAll('[data-ask]').forEach(row => row.querySelectorAll('button').forEach(button => {
+  button.setAttribute('aria-pressed', 'false');
+  button.onclick = () => {
+    row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    result[row.dataset.ask] = button.textContent;
+    render();
+  };
+}));
+
+// 3. 화면 유지
+let run = null;
+async function keepAwake() {
+  const current = run;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (run !== current || !current) return lock.release();
+    current.lock = lock;
+    lock.addEventListener('release', () => { if (run === current) current.released++; });
+  } catch (error) {
+    if (current) current.error = error.name;
+  }
+}
+function finish(stopped) {
+  const { minutes, endAt, hidden, released, error, timer, lock } = run;
+  run = null;
+  clearInterval(timer);
+  lock?.release();
+  const late = Math.round((Date.now() - endAt) / 1000);
+  const vibrated = stopped ? '중단' : buzz() ? '진동 허용' : '진동 거부';
+  const line = `${minutes}분: ${vibrated}, 화면 벗어남 ${hidden}회, 유지 풀림 ${released}회`
+    + (stopped ? '' : `, 종료 지연 ${late}초`) + (error ? `, 유지 거부(${error})` : '');
+  result.runs.push(line);
+  $('run').textContent = line;
+  $('stop').disabled = true;
+  document.querySelectorAll('[data-min]').forEach(b => b.disabled = false);
+  render();
+}
+function tick() {
+  const left = Math.ceil((run.endAt - Date.now()) / 1000);
+  if (left <= 0) return finish(false);
+  $('run').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} 남음, `
+    + (run.error ? `화면 유지 거부(${run.error})` : run.lock && !run.lock.released ? '화면 유지 중' : '화면 유지 요청 중');
+}
+document.querySelectorAll('[data-min]').forEach(button => button.onclick = () => {
+  const minutes = Number(button.dataset.min);
+  run = { minutes, endAt: Date.now() + minutes * 60000, hidden: 0, released: 0, error: '', lock: null };
+  run.timer = setInterval(tick, 250);
+  $('stop').disabled = false;
+  document.querySelectorAll('[data-min]').forEach(b => b.disabled = true);
+  keepAwake();
+  tick();
+});
+$('stop').onclick = () => run && finish(true);
+document.addEventListener('visibilitychange', () => {
+  if (!run) return;
+  if (document.hidden) run.hidden++; else keepAwake();
+});
+
+// 4. CSV 공유
+$('share').onclick = async () => {
+  const file = new File(['﻿started_at,planned_min,completed\n2026-01-01T14:00:00+09:00,25,true\n'], 'sample.csv', { type: 'text/csv' });
+  if (!navigator.canShare?.({ files: [file] })) result.share = '파일 공유 지원 안 함';
+  else try {
+    await navigator.share({ files: [file] });
+    result.share = '성공';
+  } catch (error) {
+    result.share = error.name === 'AbortError' ? '공유 시트에서 취소' : `실패(${error.name})`;
+  }
+  $('shareNow').textContent = result.share;
+  render();
+};
+
+// 5. 저장 보호
+$('persist').onclick = async () => {
+  const ok = await navigator.storage?.persist?.();
+  result.persist = ok === undefined ? '지원 안 함' : ok ? '허용' : '거부';
+  $('persistNow').textContent = result.persist;
+  render();
+};
+
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('result').textContent);
+    $('copy').textContent = '복사했습니다';
+  } catch {
+    getSelection().selectAllChildren($('result'));
+    $('copy').textContent = '선택된 글을 직접 복사해 주세요';
+  }
+  setTimeout(() => $('copy').textContent = '결과 복사', 3000);
+};
+
+readPosture();
+</script>
+</body>
+</html>

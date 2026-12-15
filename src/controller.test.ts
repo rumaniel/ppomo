@@ -393,3 +393,9 @@ test('saves what changed while a failed start was waiting', async () => {
   await c.idle();
   expect((await (await openStore(name)).loadSettings()).lastPlace).toBe('CAFE');
 });
+
+test('idle waits for a block that is being started', async () => {
+  void c.start(3);
+  await c.idle();
+  expect(c.state().screen).toBe('run');
+});

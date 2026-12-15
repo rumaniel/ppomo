@@ -37,8 +37,6 @@ export class TestApp {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name }));
     });
-    // Starting a block also waits for storage.
-    await act(() => new Promise((r) => setTimeout(r, 5)));
     await this.settle();
   }
 

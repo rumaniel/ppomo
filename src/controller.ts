@@ -22,7 +22,7 @@ export interface AppState {
 export interface Controller {
   state(): AppState;
   subscribe(cb: () => void): () => void;
-  /** Resolves when every pending save is done or stopped at an error. */
+  /** Resolves when nothing is being started or saved, or a save has stopped at an error. */
   idle(): Promise<void>;
   init(): Promise<void>;
   tick(): void;
@@ -100,8 +100,14 @@ export function createController(openStore: () => Promise<Store>, device: Device
     pump();
   }
 
-  async function idle() {
+  async function saved() {
     while (saving) await saving;
+  }
+
+  let starting: Promise<void> | null = null;
+
+  async function idle() {
+    while (starting || saving) await (starting ?? saving);
   }
 
   function fail(again?: () => void) {
@@ -218,14 +224,18 @@ export function createController(openStore: () => Promise<Store>, device: Device
     }
   }
 
-  let starting = false;
-
   async function start(energy: Energy) {
-    if (starting || state.screen !== 'start') return;
-    starting = true;
+    if (state.screen !== 'start') return;
+    starting ??= begin(energy).finally(() => {
+      starting = null;
+    });
+    await starting;
+  }
+
+  async function begin(energy: Energy) {
     try {
       // The previous answer has to be stored before a new block can open.
-      await idle();
+      await saved();
       if (state.error) return;
       const { lastTask, lastPlace, plannedMin } = state.settings;
       const session: Session = {
@@ -248,8 +258,6 @@ export function createController(openStore: () => Promise<Store>, device: Device
     } catch (e) {
       if (e instanceof BlockInProgressError) await init();
       else fail(() => void start(energy));
-    } finally {
-      starting = false;
     }
   }
 

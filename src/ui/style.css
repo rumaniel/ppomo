@@ -210,6 +210,11 @@ button.quiet {
   gap: var(--gap);
 }
 
+.backup {
+  color: var(--distract-text);
+  font-size: 14px;
+}
+
 .start footer {
   display: flex;
   align-items: center;

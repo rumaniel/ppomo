@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { needsBackup } from '../controller';
 import { suggest } from '../domain/suggest';
 import type { Energy } from '../domain/types';
 import { PLACE_LABEL, TASK_LABEL } from './labels';
@@ -65,6 +66,9 @@ export function StartScreen({ controller, state }: ScreenProps) {
         <button class="primary" disabled={energy === null} onClick={() => void controller.start(energy!)}>
           시작
         </button>
+        {needsBackup(state.settings, state.blocks, controller.now()) && (
+          <div class="backup">7일 넘게 내보내지 않은 기록이 있어요</div>
+        )}
         <footer>
           <span class="label">진동 모드인지 확인하세요</span>
           <button class="quiet" onClick={controller.openRecords}>

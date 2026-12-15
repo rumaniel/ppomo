@@ -1,7 +1,7 @@
 import type { Device, ShareResult } from './device';
 import { csvName, eventsCsv, sessionsCsv, type OffsetOf } from './domain/csv';
 import { timerAt, type TimerView } from './domain/timer';
-import type { Block, BlockEvent, Energy, EventType, Place, Session, TaskType } from './domain/types';
+import { MIN, type Block, type BlockEvent, type Energy, type EventType, type Place, type Session, type TaskType } from './domain/types';
 import { BlockInProgressError, DEFAULT_SETTINGS, type Settings, type Store } from './store';
 
 type CsvKind = 'sessions' | 'events';
@@ -27,6 +27,7 @@ export interface Controller {
   state(): AppState;
   subscribe(cb: () => void): () => void;
   offsetOf: OffsetOf;
+  now(): number;
   /** Resolves when nothing is being started or saved, or a save has stopped at an error. */
   idle(): Promise<void>;
   init(): Promise<void>;
@@ -59,6 +60,14 @@ const REPEAT_MS = 2000;
 const OBSERVED_MS = 2000;
 const MIN_LENGTH = 5;
 const MAX_LENGTH = 60;
+
+const BACKUP_MS = 7 * 24 * 60 * MIN;
+
+/** Records live only on this phone, so remind when a copy is overdue. */
+export function needsBackup(s: Settings, blocks: Block[], now: number): boolean {
+  if (blocks.length === 0) return false;
+  return now - (s.lastExportAt ?? blocks.at(-1)!.session.startedAt) > BACKUP_MS;
+}
 
 function isAway(b: Block): boolean {
   return b.events.findLast((e) => e.type === 'LEAVE' || e.type === 'RETURN')?.type === 'LEAVE';
@@ -318,6 +327,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
   return {
     state: () => state,
     offsetOf: device.offsetMin,
+    now: device.now,
     subscribe(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);

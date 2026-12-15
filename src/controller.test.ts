@@ -464,3 +464,48 @@ test('a reopened app does not resume the break', async () => {
   await toBreak();
   expect((await reopen(11)).state().screen).toBe('start');
 });
+
+test('undo takes back the last tap, in storage too', async () => {
+  await c.start(3);
+  d.set(m(1));
+  c.interrupt('DRIFT');
+  c.interrupt('DISTRACT');
+  c.undo();
+  c.undo();
+  expect(types()).toEqual(['DRIFT']);
+  expect(c.state().undo).toBeNull();
+  const again = await reopen(2);
+  expect(types(again)).toEqual(['DRIFT', 'RETURN']);
+});
+
+test('a tap taken back can be pressed again at once', async () => {
+  await c.start(3);
+  c.interrupt('DRIFT');
+  c.undo();
+  d.set(T0 + 500);
+  c.interrupt('DRIFT');
+  expect(events()).toEqual([['DRIFT', T0 + 500]]);
+});
+
+test('undo is offered for five seconds', async () => {
+  await c.start(3);
+  c.interrupt('DRIFT');
+  d.set(T0 + 4999);
+  c.tick();
+  expect(c.state().undo).not.toBeNull();
+  d.set(T0 + 5000);
+  c.tick();
+  expect(c.state().undo).toBeNull();
+  c.undo();
+  expect(types()).toEqual(['DRIFT']);
+});
+
+test('nothing can be taken back after the end', async () => {
+  await c.start(3);
+  d.set(m(10) - 1000);
+  c.interrupt('DRIFT');
+  d.set(m(10));
+  c.undo();
+  expect(c.state()).toMatchObject({ screen: 'end', undo: null });
+  expect(types()).toEqual(['DRIFT']);
+});

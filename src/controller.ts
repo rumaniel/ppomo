@@ -15,6 +15,8 @@ export interface AppState {
   block: Block | null;
   timer: TimerView | null;
   breakLeftMs: number | null;
+  /** The last tap, while it can still be taken back. */
+  undo: { eventId: string; until: number } | null;
   awake: boolean;
   /** Something was pressed since the start screen appeared. */
   touched: boolean;
@@ -41,6 +43,7 @@ export interface Controller {
   start(energy: Energy): Promise<void>;
   resume(): void;
   interrupt(type: 'DRIFT' | 'DISTRACT'): void;
+  undo(): void;
   pause(): void;
   unpause(): void;
   stop(): void;
@@ -58,6 +61,7 @@ export const TAP_MS = 40;
 export const BREAK_MS = 300_000;
 export const END_PATTERN = [500, 200, 500, 200, 500];
 const REPEAT_MS = 2000;
+const UNDO_MS = 5000;
 const OBSERVED_MS = 2000;
 const MIN_LENGTH = 5;
 const MAX_LENGTH = 60;
@@ -82,6 +86,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     block: null,
     timer: null,
     breakLeftMs: null,
+    undo: null,
     awake: true,
     touched: false,
     blocks: [],
@@ -172,7 +177,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     return state.block?.session.status === 'RUNNING' ? state.block : null;
   }
 
-  function record(type: EventType) {
+  function record(type: EventType): BlockEvent {
     const block = state.block!;
     const event: BlockEvent = {
       id: crypto.randomUUID(),
@@ -183,13 +188,14 @@ export function createController(openStore: () => Promise<Store>, device: Device
     const next = { ...block, events: [...block.events, event] };
     set({ block: next, timer: timerAt(next, device.now()) });
     save(() => store.addEvent(event));
+    return event;
   }
 
   function finish(end: Pick<Session, 'endedAt' | 'status' | 'endObserved'>) {
     const block = state.block!;
     const id = block.session.id;
     device.keepAwake(false);
-    set({ screen: 'end', timer: null, block: { ...block, session: { ...block.session, ...end } } });
+    set({ screen: 'end', timer: null, undo: null, block: { ...block, session: { ...block.session, ...end } } });
     save(async () => {
       const stored = await store.finishSession(id, end);
       if (stored.answeredAt !== null) {
@@ -342,6 +348,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
       if (!block || endIfDue()) return;
       const timer = timerAt(block, device.now());
       if (timer.remainingMs !== state.timer?.remainingMs) set({ timer });
+      if (state.undo && device.now() >= state.undo.until) set({ undo: null });
     },
 
     touch() {
@@ -374,8 +381,17 @@ export function createController(openStore: () => Promise<Store>, device: Device
       const last = state.block!.events.findLast((e) => e.type === type);
       const gap = device.now() - (last?.at ?? -Infinity);
       if (gap >= 0 && gap < REPEAT_MS) return;
-      record(type);
+      const { id } = record(type);
+      set({ undo: { eventId: id, until: device.now() + UNDO_MS } });
       device.vibrate(TAP_MS);
+    },
+
+    undo() {
+      if (!state.undo || !actionable()) return;
+      const { eventId } = state.undo;
+      const block = state.block!;
+      set({ undo: null, block: { ...block, events: block.events.filter((e) => e.id !== eventId) } });
+      save(() => store.removeEvent(eventId));
     },
 
     pause() {

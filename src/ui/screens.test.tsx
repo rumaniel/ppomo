@@ -156,3 +156,17 @@ test('shows a save error on any screen and retries', async () => {
   await app.tap('다시 시도');
   expect(text('저장하지 못했어요')).toBeNull();
 });
+
+test('undo appears after a tap without moving the other buttons', async () => {
+  await app.start();
+  const slots = () => [...document.querySelectorAll('.small > *')].length;
+  const before = slots();
+  expect(button('취소')).toBeNull();
+  await app.tap('멍해짐');
+  expect(button('취소')).toBeTruthy();
+  expect(slots()).toBe(before);
+  await app.tap('취소');
+  expect(text('읽기 · 끊김 0')).toBeTruthy();
+  expect(button('취소')).toBeNull();
+  expect(slots()).toBe(before);
+});

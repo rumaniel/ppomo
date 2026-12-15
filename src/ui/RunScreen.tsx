@@ -44,11 +44,14 @@ export function RunScreen({ controller, state }: ScreenProps) {
           </div>
         ) : (
           <div class="small">
-            {!paused && (
+            {paused ? (
+              <span />
+            ) : (
               <button class="quiet" onClick={controller.pause}>
                 일시정지
               </button>
             )}
+            {state.undo ? <button onClick={controller.undo}>취소</button> : <span />}
             <button class="quiet" onClick={() => setAsking(true)}>
               종료
             </button>

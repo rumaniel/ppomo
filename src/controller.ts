@@ -1,0 +1,351 @@
+import type { Device } from './device';
+import { timerAt, type TimerView } from './domain/timer';
+import type { Block, BlockEvent, Energy, EventType, Place, Session, TaskType } from './domain/types';
+import { BlockInProgressError, DEFAULT_SETTINGS, type Settings, type Store } from './store';
+
+export type Screen = 'loading' | 'start' | 'resume' | 'run' | 'end' | 'records';
+
+export interface AppState {
+  screen: Screen;
+  settings: Settings;
+  /** The block that is running or waiting for its end answer. */
+  block: Block | null;
+  timer: TimerView | null;
+  awake: boolean;
+  /** Something was pressed since the start screen appeared. */
+  touched: boolean;
+  /** Finished blocks, newest first. */
+  blocks: Block[];
+  error: { retry(): void } | null;
+}
+
+export interface Controller {
+  state(): AppState;
+  subscribe(cb: () => void): () => void;
+  /** Resolves when every pending save is done or stopped at an error. */
+  idle(): Promise<void>;
+  init(): Promise<void>;
+  tick(): void;
+  touch(): void;
+  setTask(t: TaskType): void;
+  setPlace(p: Place): void;
+  changeLength(delta: 5 | -5): void;
+  start(energy: Energy): Promise<void>;
+  resume(): void;
+  interrupt(type: 'DRIFT' | 'DISTRACT'): void;
+  pause(): void;
+  unpause(): void;
+  stop(): void;
+  answer(energy: Energy, missedDrift: number): void;
+  openRecords(): void;
+  closeRecords(): void;
+}
+
+export const TAP_MS = 40;
+export const END_PATTERN = [500, 200, 500, 200, 500];
+const REPEAT_MS = 2000;
+const OBSERVED_MS = 2000;
+const MIN_LENGTH = 5;
+const MAX_LENGTH = 60;
+
+function isAway(b: Block): boolean {
+  return b.events.findLast((e) => e.type === 'LEAVE' || e.type === 'RETURN')?.type === 'LEAVE';
+}
+
+export function createController(openStore: () => Promise<Store>, device: Device): Controller {
+  let store: Store;
+  let state: AppState = {
+    screen: 'loading',
+    settings: DEFAULT_SETTINGS,
+    block: null,
+    timer: null,
+    awake: true,
+    touched: false,
+    blocks: [],
+    error: null,
+  };
+  const listeners = new Set<() => void>();
+
+  function set(patch: Partial<AppState>) {
+    state = { ...state, ...patch };
+    listeners.forEach((cb) => cb());
+  }
+
+  // Saves run one at a time, in order. A failed save stays at the front and
+  // holds the rest until the user retries.
+  const queue: (() => Promise<void>)[] = [];
+  let saving: Promise<void> | null = null;
+
+  async function drain() {
+    await null;
+    while (queue.length > 0) {
+      try {
+        await queue[0]();
+      } catch {
+        saving = null;
+        fail();
+        return;
+      }
+      queue.shift();
+    }
+    saving = null;
+  }
+
+  function pump() {
+    if (!saving && !state.error && queue.length > 0) saving = drain();
+  }
+
+  function save(op: () => Promise<void>) {
+    queue.push(op);
+    pump();
+  }
+
+  async function idle() {
+    while (saving) await saving;
+  }
+
+  function fail(again?: () => void) {
+    set({
+      error: {
+        retry() {
+          set({ error: null });
+          pump();
+          again?.();
+        },
+      },
+    });
+  }
+
+  function goStart() {
+    set({ screen: 'start', block: null, timer: null, touched: false });
+  }
+
+  function runningBlock(): Block | null {
+    return state.block?.session.status === 'RUNNING' ? state.block : null;
+  }
+
+  function record(type: EventType) {
+    const block = state.block!;
+    const event: BlockEvent = {
+      id: crypto.randomUUID(),
+      sessionId: block.session.id,
+      at: device.now(),
+      type,
+    };
+    const next = { ...block, events: [...block.events, event] };
+    set({ block: next, timer: timerAt(next, device.now()) });
+    save(() => store.addEvent(event));
+  }
+
+  function finish(end: Pick<Session, 'endedAt' | 'status' | 'endObserved'>) {
+    const block = state.block!;
+    const id = block.session.id;
+    device.keepAwake(false);
+    set({ screen: 'end', timer: null, block: { ...block, session: { ...block.session, ...end } } });
+    save(async () => {
+      const stored = await store.finishSession(id, end);
+      if (stored.answeredAt !== null) {
+        // Another tab has finished this block already.
+        const blocks = await store.finishedBlocks();
+        if (state.block?.session.id === id) {
+          set({ blocks });
+          goStart();
+        }
+      } else if (state.block?.session.id === id) {
+        set({ block: { ...state.block, session: stored } });
+      }
+    });
+  }
+
+  /** Ends the block if its time is up. Every action and every tick goes through here first. */
+  function endIfDue(): boolean {
+    const block = runningBlock();
+    if (!block) return false;
+    const now = device.now();
+    const { endsAt } = timerAt(block, now);
+    if (endsAt === null || now < endsAt) return false;
+    const present = device.visible() && !isAway(block);
+    if (present) device.vibrate(END_PATTERN);
+    finish({
+      endedAt: endsAt,
+      status: 'COMPLETED',
+      endObserved: present && state.screen === 'run' && now - endsAt <= OBSERVED_MS,
+    });
+    return true;
+  }
+
+  /** The running block, if it can take an action right now. */
+  function actionable(): { paused: boolean } | null {
+    if (state.screen !== 'run' || endIfDue()) return null;
+    const block = runningBlock();
+    return block && { paused: timerAt(block, device.now()).paused };
+  }
+
+  function enter(block: Block | null) {
+    if (!block) {
+      goStart();
+      return;
+    }
+    const now = device.now();
+    if (block.session.status !== 'RUNNING') {
+      set({ screen: 'end', block, timer: null });
+      return;
+    }
+    const timer = timerAt(block, now);
+    set({ block, timer });
+    if (timer.endsAt !== null && now >= timer.endsAt) {
+      finish({ endedAt: timer.endsAt, status: 'COMPLETED', endObserved: false });
+      return;
+    }
+    set({ screen: 'resume' });
+    device.keepAwake(true);
+    if (device.visible()) record('RETURN');
+  }
+
+  async function init() {
+    try {
+      store ??= await openStore();
+      const [settings, block, blocks] = await Promise.all([
+        store.loadSettings(),
+        store.openBlock(),
+        store.finishedBlocks(),
+      ]);
+      set({ settings, blocks });
+      device.requestPersist();
+      enter(block);
+    } catch {
+      fail(() => void init());
+    }
+  }
+
+  let starting = false;
+
+  async function start(energy: Energy) {
+    if (starting || state.screen !== 'start') return;
+    starting = true;
+    try {
+      // The previous answer has to be stored before a new block can open.
+      await idle();
+      if (state.error) return;
+      const { lastTask, lastPlace, plannedMin } = state.settings;
+      const session: Session = {
+        id: crypto.randomUUID(),
+        startedAt: device.now(),
+        endedAt: null,
+        plannedMin: plannedMin[lastTask],
+        taskType: lastTask,
+        place: lastPlace,
+        status: 'RUNNING',
+        energyBefore: energy,
+        energyAfter: null,
+        endObserved: false,
+        answeredAt: null,
+      };
+      await store.startSession(session);
+      const block = { session, events: [] };
+      set({ screen: 'run', block, timer: timerAt(block, device.now()) });
+      device.keepAwake(true);
+    } catch (e) {
+      if (e instanceof BlockInProgressError) await init();
+      else fail(() => void start(energy));
+    } finally {
+      starting = false;
+    }
+  }
+
+  function change(patch: Partial<Settings>) {
+    const settings = { ...state.settings, ...patch };
+    set({ settings, touched: true });
+    save(() => store.saveSettings(settings));
+  }
+
+  device.onAwake((awake) => set({ awake }));
+  device.onVisibility((visible) => {
+    if (!runningBlock() || endIfDue()) return;
+    record(visible ? 'RETURN' : 'LEAVE');
+  });
+
+  return {
+    state: () => state,
+    subscribe(cb) {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    idle,
+    init,
+
+    tick() {
+      const block = runningBlock();
+      if (!block || endIfDue()) return;
+      const timer = timerAt(block, device.now());
+      if (timer.remainingMs !== state.timer?.remainingMs) set({ timer });
+    },
+
+    touch() {
+      if (!state.touched) set({ touched: true });
+    },
+
+    setTask: (lastTask) => change({ lastTask }),
+    setPlace: (lastPlace) => change({ lastPlace }),
+
+    changeLength(delta) {
+      const { lastTask, plannedMin } = state.settings;
+      const next = Math.min(MAX_LENGTH, Math.max(MIN_LENGTH, plannedMin[lastTask] + delta));
+      change({ plannedMin: { ...plannedMin, [lastTask]: next } });
+    },
+
+    start,
+
+    resume() {
+      if (state.screen === 'resume' && !endIfDue()) set({ screen: 'run' });
+    },
+
+    interrupt(type) {
+      const now = actionable();
+      if (!now || now.paused) return;
+      const last = state.block!.events.findLast((e) => e.type === type);
+      const gap = device.now() - (last?.at ?? -Infinity);
+      if (gap >= 0 && gap < REPEAT_MS) return;
+      record(type);
+      device.vibrate(TAP_MS);
+    },
+
+    pause() {
+      if (actionable()?.paused === false) record('PAUSE');
+    },
+
+    unpause() {
+      if (actionable()?.paused) record('RESUME');
+    },
+
+    stop() {
+      if (!actionable()) return;
+      const endedAt = Math.max(device.now(), state.block!.session.startedAt);
+      finish({ endedAt, status: 'STOPPED', endObserved: true });
+    },
+
+    answer(energyAfter, missedDrift) {
+      if (state.screen !== 'end') return;
+      const { session, events } = state.block!;
+      const answer = { energyAfter, answeredAt: device.now() };
+      const missed = Array.from({ length: missedDrift }, (): BlockEvent => ({
+        id: crypto.randomUUID(),
+        sessionId: session.id,
+        at: null,
+        type: 'DRIFT',
+      }));
+      const finished = { session: { ...session, ...answer }, events: [...events, ...missed] };
+      set({ blocks: [finished, ...state.blocks] });
+      goStart();
+      save(() => store.answerSession(session.id, answer, missed));
+    },
+
+    openRecords() {
+      if (state.screen === 'start') set({ screen: 'records' });
+    },
+
+    closeRecords() {
+      if (state.screen === 'records') goStart();
+    },
+  };
+}

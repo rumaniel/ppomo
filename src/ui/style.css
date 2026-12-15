@@ -1,11 +1,349 @@
 :root {
   --bg: #000000;
   --text: #b8b2a7;
+  --muted: #7d776e;
+  --button: #1b1917;
+  --chosen-bg: #3a2019;
+  --chosen-text: #e39a84;
+  --accent: #c65a3f;
+  --on-accent: #1c0a05;
+  --drift-bg: #182226;
+  --drift-text: #9db3ba;
+  --distract-bg: #29211a;
+  --distract-text: #c9ad8a;
+  --line: #24211e;
+  /* Height of the part above the hinge. */
+  --split: 50%;
+  --gap: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  overscroll-behavior: none;
+}
+
+html,
+body,
+#app {
+  height: 100%;
 }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, sans-serif;
+  font: 16px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+button {
+  min-height: 56px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--button);
+  color: var(--text);
+  font: inherit;
+  touch-action: manipulation;
+}
+
+button:active {
+  filter: brightness(1.35);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button[aria-pressed='true'] {
+  background: var(--chosen-bg);
+  color: var(--chosen-text);
+}
+
+button.primary {
+  flex: none;
+  width: 100%;
+  min-height: 64px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+button.primary:disabled {
+  background: var(--button);
+  color: var(--muted);
+}
+
+button.quiet {
+  background: none;
+  color: var(--muted);
+}
+
+.label {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 20px;
+  background: var(--chosen-bg);
+  color: var(--chosen-text);
+}
+
+.error span {
+  flex: 1;
+}
+
+.error button {
+  flex: none;
+  padding: 0 20px;
+  min-height: 48px;
+}
+
+/* Start */
+
+.start {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  overflow-y: auto;
+}
+
+.what,
+.how {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+}
+
+.length {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.length button,
+.missed button {
+  flex: none;
+  width: 64px;
+  font-size: 24px;
+}
+
+.minutes {
+  min-width: 3.2em;
+  font-size: 34px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.goal {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.energy {
+  display: flex;
+  gap: var(--gap);
+}
+
+.start footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.start footer button {
+  flex: none;
+  min-width: 72px;
+  color: var(--text);
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .start {
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+    max-width: 900px;
+  }
+
+  .what,
+  .how {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Running */
+
+.run {
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: var(--split);
+  padding: 0 24px;
+}
+
+.readout {
+  text-align: center;
+}
+
+.clock {
+  font-size: min(26vw, 25vh);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.status {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.warning {
+  margin-top: 4px;
+  color: var(--distract-text);
+  font-size: 14px;
+}
+
+.line {
+  flex: none;
+  height: 4px;
+  background: var(--line);
+}
+
+.line div {
+  height: 100%;
+  background: var(--accent);
+}
+
+.bottom {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--gap);
+  min-height: 0;
+  padding: 16px 16px 8px;
+}
+
+.big {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 0;
+}
+
+.big button {
+  border-radius: 20px;
+  font-size: 26px;
+}
+
+.drift {
+  background: var(--drift-bg);
+  color: var(--drift-text);
+}
+
+.distract {
+  background: var(--distract-bg);
+  color: var(--distract-text);
+}
+
+.small {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.small span {
+  flex: 1;
+  text-align: center;
+}
+
+/* End, resume */
+
+.end,
+.resume {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.end .energy button {
+  min-height: 72px;
+  font-size: 22px;
+}
+
+.missed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.missed span:first-child {
+  flex: 1;
+}
+
+.count {
+  min-width: 1.6em;
+  font-size: 24px;
+  text-align: center;
+}
+
+.resume p {
+  margin: 0;
+  text-align: center;
 }

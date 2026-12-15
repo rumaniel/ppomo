@@ -1,3 +1,42 @@
-export function App() {
-  return <h1>뽀모도로 타이머</h1>;
+import { useLayoutEffect, useState } from 'preact/hooks';
+import type { Controller } from '../controller';
+import { EndScreen } from './EndScreen';
+import type { ScreenProps } from './parts';
+import { ResumeScreen } from './ResumeScreen';
+import { RunScreen } from './RunScreen';
+import { StartScreen } from './StartScreen';
+
+function Current(props: ScreenProps) {
+  switch (props.state.screen) {
+    case 'start':
+      return <StartScreen {...props} />;
+    case 'resume':
+      return <ResumeScreen {...props} />;
+    case 'run':
+      return <RunScreen {...props} />;
+    case 'end':
+      return <EndScreen {...props} />;
+    default:
+      return null;
+  }
+}
+
+export function App({ controller }: { controller: Controller }) {
+  const [state, setState] = useState(controller.state());
+  useLayoutEffect(() => {
+    setState(controller.state());
+    return controller.subscribe(() => setState(controller.state()));
+  }, [controller]);
+
+  return (
+    <>
+      {state.error && (
+        <div class="error" role="alert">
+          <span>저장하지 못했어요</span>
+          <button onClick={state.error.retry}>다시 시도</button>
+        </div>
+      )}
+      <Current controller={controller} state={state} />
+    </>
+  );
 }

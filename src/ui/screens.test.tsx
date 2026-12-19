@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/preact';
+import { act, fireEvent, screen } from '@testing-library/preact';
 import { beforeEach, expect, test } from 'vitest';
 import { openStore, type Store } from '../store';
 import { TestApp, button, text } from '../test/app';
@@ -178,4 +178,26 @@ test('explains when another window is in use', async () => {
   expect(text('다른 창에서 열려 있어요')).toBeTruthy();
   await app.tap('여기서 열기');
   expect(button('이어서 보기')).toBeTruthy();
+});
+
+const flash = () => screen.queryByTestId('flash');
+
+test('the screen flashes when the time is up, until it is touched', async () => {
+  await app.start();
+  expect(flash()).toBeNull();
+  await app.at(10);
+  expect(flash()).toBeTruthy();
+  await act(async () => void fireEvent.pointerDown(button('3')!));
+  expect(flash()).toBeNull();
+  await app.tap('3');
+  await app.tap('저장');
+  expect(app.controller.state().screen).toBe('break');
+});
+
+test('the screen does not flash for a block stopped by hand', async () => {
+  await app.start();
+  await app.tap('종료');
+  await app.tap('종료');
+  expect(button('저장')).toBeTruthy();
+  expect(flash()).toBeNull();
 });

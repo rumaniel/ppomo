@@ -40,7 +40,7 @@ test('runs a block from start to answer', async () => {
   c.tick();
   await c.idle();
   expect(c.state().screen).toBe('end');
-  expect(d.awakeOn).toBe(false);
+  expect(d.awakeOn).toBe(true);
   expect(c.state().block!.session).toMatchObject({ status: 'COMPLETED', endedAt: m(10), endObserved: true });
   expect(d.vibrations).toEqual([END_PATTERN]);
 
@@ -600,4 +600,69 @@ test('settings changed in another window are loaded on return', async () => {
   d.setVisible(true);
   await c.idle();
   expect(c.state().settings.plannedMin.READ).toBe(15);
+});
+
+test('the end alert keeps the screen on for a minute at most', async () => {
+  await c.start(3);
+  d.set(m(10));
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'end', alerting: true });
+  expect(d.awakeOn).toBe(true);
+  d.set(m(11) - 1);
+  c.tick();
+  expect(c.state().alerting).toBe(true);
+  d.set(m(11));
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'end', alerting: false });
+  expect(d.awakeOn).toBe(false);
+});
+
+test('the end alert stops when the clock moves back', async () => {
+  await c.start(3);
+  d.set(m(10));
+  c.tick();
+  d.set(m(5));
+  c.tick();
+  expect(c.state().alerting).toBe(false);
+  expect(d.awakeOn).toBe(false);
+});
+
+test('answering ends the alert and the break stays on', async () => {
+  await c.start(3);
+  d.set(m(10));
+  c.tick();
+  c.answer(3, 0);
+  expect(c.state()).toMatchObject({ screen: 'break', alerting: false });
+  d.set(m(12));
+  c.tick();
+  expect(d.awakeOn).toBe(true);
+});
+
+test('a block stopped by hand does not alert', async () => {
+  await c.start(3);
+  d.set(m(4));
+  c.stop();
+  expect(c.state()).toMatchObject({ screen: 'end', alerting: false });
+  expect(d.awakeOn).toBe(false);
+});
+
+test('a block that ended out of sight does not alert later', async () => {
+  await c.start(3);
+  d.set(m(8));
+  d.setVisible(false);
+  d.set(m(30));
+  d.setVisible(true);
+  expect(c.state()).toMatchObject({ screen: 'end', alerting: false });
+  const again = await reopen(31);
+  expect(again.state()).toMatchObject({ screen: 'end', alerting: false });
+  expect(d.awakeOn).toBe(false);
+});
+
+test('another window taking over ends the alert', async () => {
+  await c.start(3);
+  d.set(m(10));
+  c.tick();
+  d.takeOver();
+  expect(c.state()).toMatchObject({ screen: 'elsewhere', alerting: false });
+  expect(d.awakeOn).toBe(false);
 });

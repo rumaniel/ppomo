@@ -402,6 +402,33 @@ button.quiet {
   text-align: center;
 }
 
+/* The vibration does nothing in silent mode, so the end is also shown. */
+
+.flash {
+  position: fixed;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  animation: flash 1.4s ease-in-out 5;
+}
+
+@keyframes flash {
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* Without motion: a steady frame until the screen is touched. */
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    background: none;
+    border: 12px solid var(--accent);
+    opacity: 1;
+    animation: none;
+  }
+}
+
 /* End, resume */
 
 .end,

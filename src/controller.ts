@@ -15,6 +15,8 @@ export interface AppState {
   block: Block | null;
   timer: TimerView | null;
   breakLeftMs: number | null;
+  /** The time has just run out on screen: flash, and keep the screen on for a while. */
+  alerting: boolean;
   /** The last tap, while it can still be taken back. */
   undo: { eventId: string; until: number } | null;
   awake: boolean;
@@ -64,6 +66,7 @@ export const BREAK_MS = 300_000;
 export const END_PATTERN = [500, 200, 500, 200, 500];
 const REPEAT_MS = 2000;
 const UNDO_MS = 5000;
+const ALERT_MS = 60_000;
 /** A double tap on the button that opened the run screen must not land on the buttons that replace it. */
 const SETTLE_MS = 500;
 const OBSERVED_MS = 2000;
@@ -90,6 +93,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     block: null,
     timer: null,
     breakLeftMs: null,
+    alerting: false,
     undo: null,
     awake: true,
     touched: false,
@@ -157,7 +161,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
   function goStart() {
     device.keepAwake(false);
-    set({ screen: 'start', block: null, timer: null, breakLeftMs: null, touched: false });
+    set({ screen: 'start', block: null, timer: null, breakLeftMs: null, alerting: false, touched: false });
   }
 
   let breakEndsAt = 0;
@@ -165,7 +169,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
   function startBreak() {
     breakEndsAt = device.now() + BREAK_MS;
     device.keepAwake(true);
-    set({ screen: 'break', block: null, timer: null, breakLeftMs: BREAK_MS });
+    set({ screen: 'break', block: null, timer: null, breakLeftMs: BREAK_MS, alerting: false });
   }
 
   function updateBreak(vibrate: boolean) {
@@ -196,11 +200,20 @@ export function createController(openStore: () => Promise<Store>, device: Device
     return event;
   }
 
-  function finish(end: Pick<Session, 'endedAt' | 'status' | 'endObserved'>) {
+  let alertedAt = 0;
+
+  function finish(end: Pick<Session, 'endedAt' | 'status' | 'endObserved'>, alerting = false) {
     const block = state.block!;
     const id = block.session.id;
-    device.keepAwake(false);
-    set({ screen: 'end', timer: null, undo: null, block: { ...block, session: { ...block.session, ...end } } });
+    alertedAt = device.now();
+    device.keepAwake(alerting);
+    set({
+      screen: 'end',
+      timer: null,
+      undo: null,
+      alerting,
+      block: { ...block, session: { ...block.session, ...end } },
+    });
     save(async () => {
       const stored = await store.finishSession(id, end);
       if (stored.answeredAt !== null) {
@@ -225,11 +238,14 @@ export function createController(openStore: () => Promise<Store>, device: Device
     if (endsAt === null || now < endsAt) return false;
     const present = device.visible() && !isAway(block);
     if (present) device.vibrate(END_PATTERN);
-    finish({
-      endedAt: endsAt,
-      status: 'COMPLETED',
-      endObserved: present && state.screen === 'run' && now - endsAt <= OBSERVED_MS,
-    });
+    finish(
+      {
+        endedAt: endsAt,
+        status: 'COMPLETED',
+        endObserved: present && state.screen === 'run' && now - endsAt <= OBSERVED_MS,
+      },
+      present,
+    );
     return true;
   }
 
@@ -278,7 +294,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
     device.claim(() => {
       live = false;
       device.keepAwake(false);
-      set({ screen: 'elsewhere', block: null, timer: null, breakLeftMs: null, undo: null });
+      set({ screen: 'elsewhere', block: null, timer: null, breakLeftMs: null, alerting: false, undo: null });
     });
   }
 
@@ -392,6 +408,10 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
     tick() {
       if (state.screen === 'break') updateBreak(device.visible());
+      if (state.alerting && !within(ALERT_MS, alertedAt)) {
+        device.keepAwake(false);
+        set({ alerting: false });
+      }
       const block = runningBlock();
       if (!block || endIfDue()) return;
       const timer = timerAt(block, device.now());

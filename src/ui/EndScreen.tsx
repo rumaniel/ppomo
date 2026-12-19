@@ -1,13 +1,21 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Energy } from '../domain/types';
 import { EnergyPicker, type ScreenProps } from './parts';
 
-export function EndScreen({ controller }: ScreenProps) {
+export function EndScreen({ controller, state }: ScreenProps) {
   const [energy, setEnergy] = useState<Energy | null>(null);
   const [missed, setMissed] = useState(0);
+  const [noticed, setNoticed] = useState(false);
+
+  useEffect(() => {
+    const notice = () => setNoticed(true);
+    addEventListener('pointerdown', notice, { once: true });
+    return () => removeEventListener('pointerdown', notice);
+  }, []);
 
   return (
     <main class="end">
+      {state.alerting && !noticed && <div class="flash" data-testid="flash" />}
       <EnergyPicker value={energy} onChange={setEnergy} />
       <div class="missed">
         <span>못 누른 멍해짐</span>

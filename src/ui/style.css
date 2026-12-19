@@ -136,6 +136,13 @@ button.quiet {
 .character {
   flex: none;
   background-repeat: no-repeat;
+  transition:
+    transform 0.4s ease-in-out,
+    filter 1.2s ease-out;
+}
+
+.character.notice {
+  filter: none;
 }
 
 .character.idle {
@@ -150,8 +157,6 @@ button.quiet {
 }
 
 .character.break {
-  width: min(46vw, 34vh);
-  margin-top: 16px;
   filter: brightness(0.6);
   transform-origin: 50% 100%;
   animation: sway 3.2s ease-in-out infinite;
@@ -168,8 +173,36 @@ button.quiet {
   }
 }
 
+/* The line the character sits on. */
+
+.perch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.ledge {
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+}
+
+/* The vibration does nothing in silent mode, so the line and the character show that time is up. */
+.ledge.glow {
+  background: var(--accent);
+  animation: glow 3.2s ease-in-out infinite;
+}
+
+@keyframes glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .character.break {
+  .character.break,
+  .ledge.glow {
     animation: none;
   }
 }
@@ -402,33 +435,6 @@ button.quiet {
   text-align: center;
 }
 
-/* The vibration does nothing in silent mode, so the end is also shown. */
-
-.flash {
-  position: fixed;
-  inset: 0;
-  background: var(--accent);
-  opacity: 0;
-  pointer-events: none;
-  animation: flash 1.4s ease-in-out 5;
-}
-
-@keyframes flash {
-  50% {
-    opacity: 0.9;
-  }
-}
-
-/* Without motion: a steady frame until the screen is touched. */
-@media (prefers-reduced-motion: reduce) {
-  .flash {
-    background: none;
-    border: 12px solid var(--accent);
-    opacity: 1;
-    animation: none;
-  }
-}
-
 /* End, resume */
 
 .end,
@@ -440,6 +446,10 @@ button.quiet {
   max-width: 520px;
   margin: 0 auto;
   padding: 20px;
+}
+
+.end .character {
+  width: min(40vw, 28vh);
 }
 
 .end .energy button {
@@ -470,7 +480,7 @@ button.quiet {
 
 /* Break: as dark as it can be while still readable. */
 
-.break {
+main.break {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -487,17 +497,27 @@ button.quiet {
   color: var(--dim);
 }
 
+.break .perch {
+  margin-top: 16px;
+}
+
+.break .character {
+  width: min(46vw, 34vh);
+}
+
+.break.over {
+  color: var(--text);
+}
+
+.break.over .status,
+.break.over button {
+  color: var(--text);
+}
+
 .break button {
   flex: none;
   min-width: 160px;
   margin-top: 24px;
-}
-
-.ledge {
-  flex: none;
-  width: 100%;
-  height: 2px;
-  background: var(--line);
 }
 
 /* Records */

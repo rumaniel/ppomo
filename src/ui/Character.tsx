@@ -9,7 +9,7 @@ interface Props {
 
 /** Decoration only: nothing here touches the timer or the records. */
 export function Character({ mode, taps }: Props) {
-  const [cell, setCell] = useState(SEQ[mode][0][0]);
+  const [[cell, , lift], setFrame] = useState(SEQ[mode][0]);
   const play = useRef<(frames: Frame[]) => void>(() => {});
 
   useEffect(() => {
@@ -22,9 +22,9 @@ export function Character({ mode, taps }: Props) {
         frames = SEQ[mode];
         next = 0;
       }
-      const [shown, ms] = frames[next++];
-      setCell(shown);
-      timer = setTimeout(step, ms);
+      const frame = frames[next++];
+      setFrame(frame);
+      timer = setTimeout(step, frame[1]);
     };
     play.current = (reaction) => {
       clearTimeout(timer);
@@ -55,6 +55,7 @@ export function Character({ mode, taps }: Props) {
       aria-hidden="true"
       onClick={mode === 'run' ? undefined : () => play.current(HOP)}
       style={{
+        transform: lift ? `translateY(-${lift}%)` : undefined,
         aspectRatio: `${SHEET.cellW} / ${SHEET.cellH}`,
         backgroundImage: `url(${sheet})`,
         backgroundPosition: `${x}% ${y}%`,

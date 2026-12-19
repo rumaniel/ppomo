@@ -15,7 +15,7 @@ export interface AppState {
   block: Block | null;
   timer: TimerView | null;
   breakLeftMs: number | null;
-  /** The time has just run out on screen: flash, and keep the screen on for a while. */
+  /** The block or the break has just run out on screen. Lasts until it is answered, for a minute at most. */
   alerting: boolean;
   /** The last tap, while it can still be taken back. */
   undo: { eventId: string; until: number } | null;
@@ -172,14 +172,23 @@ export function createController(openStore: () => Promise<Store>, device: Device
     set({ screen: 'break', block: null, timer: null, breakLeftMs: BREAK_MS, alerting: false });
   }
 
-  function updateBreak(vibrate: boolean) {
+  function updateBreak(present: boolean) {
+    if (state.alerting) {
+      if (!present || !within(ALERT_MS, alertedAt)) goStart();
+      return;
+    }
     const breakLeftMs = Math.min(BREAK_MS, breakEndsAt - device.now());
     if (breakLeftMs > 0) {
       set({ breakLeftMs });
       return;
     }
-    if (vibrate) device.vibrate(END_PATTERN);
-    goStart();
+    if (!present) {
+      goStart();
+      return;
+    }
+    device.vibrate(END_PATTERN);
+    alertedAt = device.now();
+    set({ breakLeftMs: 0, alerting: true });
   }
 
   function runningBlock(): Block | null {
@@ -408,7 +417,7 @@ export function createController(openStore: () => Promise<Store>, device: Device
 
     tick() {
       if (state.screen === 'break') updateBreak(device.visible());
-      if (state.alerting && !within(ALERT_MS, alertedAt)) {
+      if (state.screen === 'end' && state.alerting && !within(ALERT_MS, alertedAt)) {
         device.keepAwake(false);
         set({ alerting: false });
       }

@@ -422,8 +422,49 @@ test('the break keeps the screen on and ends with a vibration', async () => {
   expect(c.state().screen).toBe('break');
   d.set(m(15));
   c.tick();
-  expect(c.state()).toMatchObject({ screen: 'start', breakLeftMs: null });
+  expect(c.state()).toMatchObject({ screen: 'break', breakLeftMs: 0, alerting: true });
   expect(d.vibrations).toEqual([END_PATTERN]);
+  expect(d.awakeOn).toBe(true);
+});
+
+test('the end of the break waits a minute for a tap', async () => {
+  await toBreak();
+  d.set(m(15));
+  c.tick();
+  d.set(m(16) - 1);
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'break', breakLeftMs: 0, alerting: true });
+  d.set(m(16));
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'start', breakLeftMs: null, alerting: false });
+  expect(d.vibrations).toEqual([END_PATTERN]);
+  expect(d.awakeOn).toBe(false);
+});
+
+test('a tap after the break goes to the start screen', async () => {
+  await toBreak();
+  d.set(m(15));
+  c.tick();
+  c.skipBreak();
+  expect(c.state()).toMatchObject({ screen: 'start', alerting: false });
+  expect(d.awakeOn).toBe(false);
+});
+
+test('a finished break does not start over when the clock moves back', async () => {
+  await toBreak();
+  d.set(m(15));
+  c.tick();
+  d.set(m(12));
+  c.tick();
+  expect(c.state()).toMatchObject({ screen: 'start', alerting: false });
+});
+
+test('leaving the app after the break ended goes to the start screen', async () => {
+  await toBreak();
+  d.set(m(15));
+  c.tick();
+  d.setVisible(false);
+  expect(c.state()).toMatchObject({ screen: 'start', alerting: false });
   expect(d.awakeOn).toBe(false);
 });
 

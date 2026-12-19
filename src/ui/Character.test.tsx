@@ -75,3 +75,17 @@ test('leaves no timer behind', () => {
   for (let i = 0; i < 3; i++) vi.runOnlyPendingTimers();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('rises while it calls for attention and settles when that ends', async () => {
+  const { rerender } = render(<Character mode="notice" />);
+  const lifts = new Set<string>();
+  for (let i = 0; i < 80; i++) {
+    lifts.add(element().style.transform);
+    await pass(60);
+  }
+  expect([...lifts].some((t) => t.includes('translateY(-'))).toBe(true);
+  rerender(<Character mode="idle" />);
+  await pass(0);
+  expect(cell()).toBe(0);
+  expect(element().style.transform).toBe('');
+});

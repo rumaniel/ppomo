@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Energy } from '../domain/types';
 import { EnergyPicker, type ScreenProps } from './parts';
+import { Perch } from './Perch';
 
 export function EndScreen({ controller, state }: ScreenProps) {
   const [energy, setEnergy] = useState<Energy | null>(null);
@@ -13,9 +14,10 @@ export function EndScreen({ controller, state }: ScreenProps) {
     return () => removeEventListener('pointerdown', notice);
   }, []);
 
+  const calling = state.alerting && !noticed;
   return (
     <main class="end">
-      {state.alerting && !noticed && <div class="flash" data-testid="flash" />}
+      <Perch character={state.settings.characterOn ? (calling ? 'notice' : 'idle') : null} glow={calling} />
       <EnergyPicker value={energy} onChange={setEnergy} />
       <div class="missed">
         <span>못 누른 멍해짐</span>

@@ -180,24 +180,54 @@ test('explains when another window is in use', async () => {
   expect(button('이어서 보기')).toBeTruthy();
 });
 
-const flash = () => screen.queryByTestId('flash');
+const character = () => screen.getByTestId('character');
+const ledge = () => screen.getByTestId('ledge');
 
-test('the screen flashes when the time is up, until it is touched', async () => {
+test('the character tells that the time is up, until the screen is touched', async () => {
   await app.start();
-  expect(flash()).toBeNull();
   await app.at(10);
-  expect(flash()).toBeTruthy();
+  expect(character().classList.contains('notice')).toBe(true);
+  expect(ledge().classList.contains('glow')).toBe(true);
   await act(async () => void fireEvent.pointerDown(button('3')!));
-  expect(flash()).toBeNull();
+  expect(character().classList.contains('idle')).toBe(true);
+  expect(ledge().classList.contains('glow')).toBe(false);
   await app.tap('3');
   await app.tap('저장');
   expect(app.controller.state().screen).toBe('break');
 });
 
-test('the screen does not flash for a block stopped by hand', async () => {
+test('the character stays calm for a block stopped by hand', async () => {
   await app.start();
   await app.tap('종료');
   await app.tap('종료');
-  expect(button('저장')).toBeTruthy();
-  expect(flash()).toBeNull();
+  expect(character().classList.contains('idle')).toBe(true);
+  expect(ledge().classList.contains('glow')).toBe(false);
+});
+
+test('the line still glows when the character is hidden', async () => {
+  await app.tap('기록');
+  await app.tap('캐릭터 숨기기');
+  await app.tap('닫기');
+  await app.start();
+  await app.at(10);
+  expect(screen.queryByTestId('character')).toBeNull();
+  expect(ledge().classList.contains('glow')).toBe(true);
+});
+
+test('the character tells that the break is over, and a tap anywhere moves on', async () => {
+  await app.start();
+  await app.at(10);
+  await app.tap('3');
+  await app.tap('저장');
+  expect(character().classList.contains('break')).toBe(true);
+  expect(ledge().classList.contains('glow')).toBe(false);
+  await act(async () => void fireEvent.click(screen.getByRole('main')));
+  expect(text('휴식')).toBeTruthy();
+  await app.at(15);
+  expect(text('휴식이 끝났어요')).toBeTruthy();
+  expect(button('다음 블록으로')).toBeTruthy();
+  expect(character().classList.contains('notice')).toBe(true);
+  expect(ledge().classList.contains('glow')).toBe(true);
+  await act(async () => void fireEvent.click(screen.getByRole('main')));
+  expect(app.controller.state().screen).toBe('start');
 });
